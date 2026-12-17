@@ -1,0 +1,321 @@
+---
+title: "Bab 9: Kendaraan dan jalan kaki sekaligus, serta musim hujan"
+glance:
+  build: "`friction_dry.tif` dan `friction_wet.tif` di `sumba/data`, dengan jalan dituliskan ke dalam friksi berjalan kaki, dan dari keduanya `time_puskesmas.tif`, `time_hospital.tif`, `time_puskesmas_wet.tif` dan `time_hospital_wet.tif`: waktu tempuh dari setiap sel di pulau ini ke fasilitas terdekat, pada musim kemarau dan musim hujan"
+  needs: "proyek `sumba.qgz` dari Bab 8, dengan `friction_walk.tif`; `roads` dengan field `speed`-nya (Bab 6) dan `river_crossings` (Bab 4) di `sumba.gpkg`"
+  time: "sekitar 90 menit"
+  level: "menengah; Bab 1 sampai 8 sudah selesai"
+translated-from: fd758048411b
+---
+
+# Bab 9: Kendaraan dan jalan kaki sekaligus, serta musim hujan
+
+Bab 7 menghitung waktu perjalanan lewat jalan, dari titik desa bertemu jalan; berjalan kaki ke sana tidak dihitung.
+Bab 8 menghitung waktu berjalan kaki saja, tanpa jalan. Perjalanan yang sebenarnya adalah keduanya: berjalan kaki ke
+jalan, lalu melalui jalan. Bab ini menuliskan jalan ke dalam friksi berjalan kaki dari Bab 8, sehingga sel di jalan
+dilintasi dengan kecepatan jalan itu dan setiap sel lain dengan kecepatan berjalan kaki, dan **r.cost** menemukan
+kombinasi terbaik untuk setiap sel di pulau ini.
+
+Lalu bab ini melakukan hal yang sama untuk musim hujan. Musim itu adalah skenario, bukan hasil pengukuran: jalan kecil
+yang lebih lambat, dan sungai yang hanya bisa diseberangi lewat jembatan. Menuliskan sungai ke dalam raster sehingga
+benar-benar menghentikan pejalan kaki ternyata memerlukan kehati-hatian, dan bagian 7 menunjukkan alasannya.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- mengubah kecepatan jalan menjadi detik per sel, dan menuliskannya ke dalam salinan raster dengan **Rasterize
+  (overwrite with attribute)**, dengan jalan tercepat yang berlaku ketika dua jalan berbagi satu sel;
+- menemukan waktu tempuh lewat jalan dan berjalan kaki dari setiap sel ke puskesmas dan rumah sakit terdekat, dan
+  memeriksanya terhadap Bab 7;
+- menyatakan skenario musim hujan, dan menyusunnya: jalan yang lebih lambat, sungai sebagai penghalang, jembatan
+  sebagai jalur untuk menyeberang;
+- menuliskan garis ke dalam raster sehingga menghalangi **r.cost**, dan menjelaskan mengapa garis diagonal yang tipis
+  tidak menghalanginya;
+- menjelaskan apa yang ditambahkan musim hujan, desa demi desa.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 8 dan buka `sumba/sumba.qgz`. Anda memerlukan `friction_walk.tif` di
+`sumba/data` (Bab 8), dan di `sumba.gpkg` layer `roads` dengan field `speed`-nya (Bab 6), `river_crossings` (Bab 4),
+`puskesmas`, `hospitals`, `desa_points` dan `desa_access` (Bab 7).
+
+## 1. Detik per sel di jalan
+
+Bab 8 memberi setiap sel sebuah friksi: detik yang diperlukan untuk berjalan kaki melintasinya, sejauh 100 m. Sel
+jalan memerlukan hal yang sama, pada kecepatan jalan itu: pada `v` km/jam, 100 m memerlukan 360 / `v` detik. Buka
+**Field Calculator** pada `roads`, lalu buat field baru `road_s` (Decimal number) dengan:
+
+```
+360 / "speed"
+```
+
+| Jalan | Kecepatan, km/jam (Bab 6) | Detik per sel |
+|---|---|---|
+| `trunk` | 70 | 5,14 |
+| `primary` | 60 | 6,0 |
+| `secondary` | 50 | 7,2 |
+| `tertiary`, `unclassified` beserta link-nya | 40 | 9,0 |
+| `residential` | 24,14 | 14,91 |
+| `service` | 20 | 18,0 |
+| `track` | 9,66 | 37,27 |
+
+Berjalan kaki memerlukan 119 detik atau lebih untuk sel yang sama (Bab 8). Jadi begitu perjalanan mencapai jalan,
+perjalanan itu tetap di jalan, dan waktu di bawah ini memakai asumsi yang sama dengan Bab 6 dan 7: siapa pun yang
+mencapai jalan langsung melaju dengan kecepatan jalan itu, dengan sepeda motor, mobil, atau bus. Kecepatannya sama
+dengan di Bab 6 (ledger L55).
+
+## 2. Menuliskan jalan ke dalam friksi
+
+**Raster > Conversion > Rasterize (overwrite with attribute)** menuliskan nilai sebuah field dari layer vektor ke
+dalam sel-sel raster yang sudah ada. Tool ini mengubah raster itu secara langsung, jadi buat dulu salinan friksi
+berjalan kaki: **Raster > Conversion > Translate (convert format)**, **Input layer** `friction_walk`, disimpan sebagai
+`sumba/data/friction_dry.tif`.
+
+Ketika dua jalan berbagi satu sel, di persimpangan atau tempat dua jalan membentang berdekatan, tool ini menuliskan
+keduanya, satu demi satu, dan yang terakhir yang bertahan. Anda ingin jalan tercepat yang berlaku, jadi jalan harus
+dituliskan mulai dari yang paling lambat. Dua langkah:
+
+1. **Processing Toolbox > Vector table > Drop field(s)**: **Input layer** `roads`, **Fields to drop** `fid`.
+2. **Processing Toolbox > Vector general > Order by expression**: **Input layer** output langkah 1, **Expression**
+   `"road_s"`, **Sort ascending** tidak dicentang, disimpan ke `sumba.gpkg` sebagai `roads_sorted`.
+
+Langkah 1 tidak boleh dilewati. GeoPackage menyimpan fiturnya menurut urutan `fid`, dan layer yang masih memuat
+field `fid` lama mendapatkan kembali urutan lamanya ketika QGIS menyerahkannya kepada tool. Bila `fid` dipertahankan,
+jalan trunk hanya mempertahankan 2.731 dari 3.430 selnya; bila `fid` dibuang, 3.429 (ledger L81). Satu sel yang lepas
+jatuh ke `primary_link` dengan kecepatan 72 km/jam, yang lebih cepat lagi.
+
+Sekarang **Rasterize (overwrite with attribute)**: **Input vector layer** `roads_sorted`, **Input raster layer**
+`friction_dry`, **Field to use for burn in value** `road_s`.
+
+![Rasterize (overwrite with attribute): roads_sorted, dituliskan ke friction_dry, dengan field road_s.](images/09-rasterize.png){fig-alt="Dialog Rasterize (overwrite with attribute) dengan roads_sorted sebagai input vector layer, friction_dry sebagai input raster layer, dan road_s sebagai field."}
+
+Hapus `friction_dry` dari panel **Layers** lalu tambahkan lagi, agar QGIS membaca nilai barunya. Kini 101.743 sel
+memuat jalan, dan 173 di antaranya sebelumnya no data: air dalam tutupan lahan yang dilintasi jalan kini menjadi jalur untuk menyeberang (ledger L81). Setiap sel jalan terhubung dengan sel jalan lain melalui sisi atau sudut, sebagaimana
+**r.cost** bergerak; semuanya kecuali 95 sel menyatu dalam satu bagian.
+
+![friction_dry di barat daya Waingapu: jalan berwarna biru, dari cepat ke lambat, dan berjalan kaki dari merah terang ke merah tua.](images/09-friction.png){fig-alt="Peta dengan jalan yang digambar sebagai garis sel biru tua dan biru muda, rapat di kota Waingapu di kanan atas, di atas latar friksi berjalan kaki berwarna pucat dan oranye, merah tua di sisi lembah yang paling curam."}
+
+## 3. Waktu tempuh lewat jalan dan berjalan kaki
+
+**Processing Toolbox > GRASS > Raster (r.\*) > r.cost**, seperti di Bab 8: **Unit cost layer** `friction_dry`,
+**Start points** `puskesmas`, **Use the 'Knight's move'** dan **Keep null values** dicentang, **Cumulative cost**
+disimpan sebagai `sumba/data/time_puskesmas.tif`. Jalankan lagi dengan **Start points** `hospitals`, disimpan sebagai
+`time_hospital.tif`.
+
+![Waktu tempuh lewat jalan dan berjalan kaki ke puskesmas terdekat (segitiga), musim kemarau.](images/09-time.png){fig-alt="Peta Sumba yang diwarnai menurut waktu tempuh: pita kuning pucat di bawah 30 menit mengikuti jalan keluar dari setiap segitiga merah, hijau dan biru di antara jalan, dan biru tua, lebih dari 2 jam, hanya di beberapa tempat yang jauh dari jalan mana pun."}
+
+Jalan terlihat di peta: waktu yang singkat menjulur di sepanjang jalan, dan waktu yang panjang berada di tempat yang
+tidak ada jalannya. Jalankan **Sample raster values** di `desa_points`, seperti di Bab 8, lalu bagi dengan 60:
+
+| Lewat jalan dan berjalan kaki, musim kemarau | Median, menit | Lebih dari 60 menit | Lebih dari 120 menit |
+|---|---|---|---|
+| ke puskesmas terdekat | 15,5 | 41 desa, 43.013 jiwa (5,2%) | 1 desa, 1.284 jiwa (0,2%) |
+| ke rumah sakit terdekat | 37,7 | 106 desa, 114.685 jiwa (13,9%) | 13 desa, 11.738 jiwa (1,4%) |
+
+Dengan berjalan kaki saja, median desa berjarak 114,6 menit dari puskesmas; dengan jalan, 15,5 menit (ledger L82).
+Lewat jalan saja, dari titik desa bertemu jalan, 10,0 menit (Bab 7). Yang terjauh adalah Praing Kareha, 186,0 menit
+dari puskesmas: 30,7 menit lewat jalan di Bab 7, tetapi dari titiknya ke jalan perlu berjalan kaki jauh.
+
+## 4. Pemeriksaan: desa di jalan dibandingkan dengan Bab 7
+
+Ketika titik desa dan puskesmasnya sama-sama berada di sel jalan, tidak ada perjalanan kaki yang perlu ditambahkan,
+dan raster seharusnya memberi waktu yang kira-kira sama dengan Bab 7. Untuk menemukan desa-desa itu, jalankan
+**Sample raster values** dari `friction_dry` di `desa_access` dan di `puskesmas`: nilai di bawah 40 detik adalah sel
+jalan. Lalu bandingkan waktu dari `time_puskesmas` dengan `pk_min`.
+
+| Desa | Jumlah desa | Raster dikurangi Bab 7, menit |
+|---|---|---|
+| desa dan puskesmasnya di sel jalan | 52 | median -0,44; dari -8,02 sampai 0,00 |
+| desa di sel jalan, puskesmasnya tidak | 36 | median +0,95; hingga +14,41 |
+| desa tidak di sel jalan | 378 | median +5,20; hingga +155,39 |
+
+Untuk 52 desa itu, raster tidak pernah lebih lama daripada jaringan, dan 40 di antaranya sesuai dengan selisih paling
+banyak satu menit (ledger L83). Raster bisa lebih singkat: Katiku Wai lebih singkat 8,0 menit. Bila perjalanan kaki
+dihilangkan, dengan hanya menyisakan sel jalan, 52 angka itu persis sama, jadi selisihnya tidak berasal dari berjalan
+kaki melintasi lahan. Selisih itu berasal dari sel: jalan yang berkelok di dalam satu sel dilintasi dalam garis
+lurus, dan dua jalan di sel yang bersentuhan terhubung meskipun keduanya tidak bertemu.
+
+Dua baris lainnya adalah perjalanan kaki yang dilewatkan Bab 7. Sebanyak 26 dari 60 titik puskesmas berada di sel
+jalan; dari 34 lainnya, perjalanan dimulai dengan berjalan kaki ke jalan, hingga 14,4 menit untuk Pambotandjara. Dan
+Praing Kareha 155,4 menit lebih jauh daripada di Bab 7: itulah perjalanan kakinya ke jalan.
+
+Untuk rumah sakit, pemeriksaan yang sama memberi median -0,87 untuk 59 desa, tetapi satu desa 39,8 menit lebih
+singkat: Hadakamali, 104,0 menit ke RS Kristen Lindimara lewat jaringan dan 64,2 menit lewat raster. Dengan sel jalan
+saja, 105,1 menit. Jadi raster menemukan perjalanan kaki singkat di antara dua jalan yang tidak bertemu dalam
+jaringan, lalu memakainya (ledger L83). Apakah jalur itu jalan setapak atau celah di peta, jaringan tidak bisa
+memberi tahu Anda; raster hanya bisa memakainya.
+
+## 5. Musim hujan: skenarionya
+
+Tutorial ini tidak memiliki data terukur tentang kecepatan atau tinggi muka sungai pada musim hujan di Sumba, jadi
+tutorial ini menyatakan sebuah skenario. Ubah asumsi ini, dan setiap angka di bagian ini ikut berubah; Bab 11 mencoba
+skenario lain.
+
+| Pada musim hujan | Skenarionya |
+|---|---|
+| `trunk`, `primary`, `secondary` beserta link-nya | kecepatan musim kemarau |
+| setiap jalan lain | setengah kecepatan musim kemarau |
+| sungai (`waterway` = `river`, 386 way, 2.412,9 km; ledger L45) | tidak dapat diseberangi, baik dengan berjalan kaki maupun lewat jalan |
+| jalan yang melintasi sungai dengan tag `bridge` (193 perlintasan) | terbuka |
+| jalan yang melintasi sungai di `ford` atau tanpa tag (114 perlintasan) | tertutup |
+| berjalan kaki | sama seperti musim kemarau |
+
+Bab 4 sudah mengingatkan bahwa "tanpa tag" tidak membuktikan tidak ada jembatan (ledger L46). Dalam skenario ini,
+tanpa tag dianggap demikian: itulah asumsinya, dan angka musim hujan hanya seandal tag jembatannya.
+
+**Jalan yang lebih lambat.** Di `roads`, buat field baru `wet_s` (Decimal number):
+
+```
+CASE WHEN "highway" IN ('trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link')
+     THEN 360 / "speed"
+     ELSE 360 / (0.5 * "speed")
+END
+```
+
+Sebanyak 3.110 potongan jalan mempertahankan kecepatannya dan 21.303 menjadi setengahnya (ledger L84). Lalu seperti
+di bagian 2: **Drop field(s)** `fid`, **Order by expression** `"wet_s"` menurun, disimpan sebagai `roads_wet_sorted`;
+**Translate** `friction_walk` menjadi `friction_wetroads.tif`; **Rasterize (overwrite with attribute)** dengan
+`roads_wet_sorted` dan `wet_s`.
+
+**Sungai.** Tambahkan `waterways` dari `sumba/data/sumba_osm.gpkg`. Jalankan **Extract by expression**
+`"waterway" = 'river'`, lalu **Vector general > Reproject layer** ke EPSG:9490, disimpan ke `sumba.gpkg` sebagai
+`rivers`, agar sungai dan friksi memakai CRS yang sama.
+
+**Raster > Conversion > Rasterize (vector to raster)** membuat raster baru dari sungai, pada grid friksi:
+
+| Parameter | Nilai |
+|---|---|
+| Input layer | `rivers` |
+| A fixed value to burn | 1 |
+| Output raster size units | Georeferenced units |
+| Width/Horizontal resolution, Height/Vertical resolution | 100, 100 |
+| Output extent | Calculate from layer > `friction_walk` |
+| Assign a specified NoData value to output bands | 255 |
+| Pre-initialize the output image with value | 0 |
+| Output data type | Byte |
+| Additional command-line parameters (Advanced Parameters) | `-at` |
+| Rasterized | `sumba/data/barrier.tif` |
+
+![Rasterize (vector to raster) untuk sungai, dengan Advanced Parameters terbuka: Byte, diisi awal dengan 0, dan -at. NoData 255 ada lebih ke bawah, bersama parameter lainnya.](images/09-barrier.png){fig-alt="Dialog Rasterize (vector to raster) yang digulir ke Advanced Parameters, dengan output data type Byte, pre-initialize 0.000000 dan -at di additional command-line parameters, dan di bawahnya rivers sebagai input layer dan a fixed value to burn sebesar 1."}
+
+Dua nilai ini lebih penting daripada kelihatannya:
+
+- **NoData 255.** NoData tool ini bernilai 0 kecuali Anda mengubahnya, dan 0 adalah nilai setiap sel yang bukan
+  sungai. Bila dibiarkan 0, Raster calculator di bawah tidak menemukan satu sel pun yang memiliki nilai (ledger L84).
+- **`-at`**, all touched: menuliskan setiap sel yang dilalui garis sungai, bukan hanya sel yang titik tengahnya
+  berada di garis itu. Bagian 7 menunjukkan bahwa tanpa opsi ini, sungai bocor.
+
+`barrier.tif` memiliki 29.444 sel sungai. Sekarang buka jembatan, lalu tutup perlintasan yang tidak berjembatan:
+
+1. **Raster > Conversion > Rasterize (overwrite with fixed value)**: **Input vector layer** `roads`, **Input raster
+   layer** `barrier`, **A fixed value to burn** 0. Setiap jalan sekarang menyeberangi sungainya; tersisa 27.435 sel
+   sungai.
+2. **Extract by expression** pada `river_crossings`: `"crossing" <> 'bridge'` (114 titik). **Vector geometry >
+   Buffer**, **Distance** 150, disimpan sebagai `closed_crossings`.
+3. **Rasterize (overwrite with fixed value)** lagi: `closed_crossings` ke `barrier`, nilai 1, dan `-at` di
+   **Additional command-line parameters**. Penghalang sekarang memiliki 28.494 sel.
+
+Buffer itu diperlukan karena langkah 1 membuka setiap sel sungai yang disentuh jalan, sering lebih dari satu sel di
+sekitar perlintasan; lingkaran 150 m menutupnya kembali.
+
+![Dekat Lailunggi: sel sungai dari penghalang berwarna biru, tempat jalan melintasi sungai sebagai titik, dan lingkaran 150 m dari perlintasan tanpa tag jembatan berwarna merah.](images/09-closed.png){fig-alt="Peta jarak dekat berisi jalan abu-abu dan garis sungai biru, dengan sel sungai biru muda di sepanjang sungai; tiga titik perlintasan di dalam lingkaran merah tempat sebuah jalan track menyeberangi sungai, dan sel biru berlanjut melewati lingkaran itu."}
+
+**Friksi musim hujan.** Raster calculator, dengan `friction_wetroads` dan `barrier` sebagai layer referensi:
+
+```
+"friction_wetroads@1" / ("barrier@1" = 0)
+```
+
+disimpan sebagai `sumba/data/friction_wet.tif`: sel sungai dibagi dengan 0 dan menjadi no data, trik dari Bab 8.
+Lalu jalankan **r.cost** dari `puskesmas` dan dari `hospitals` dengannya, disimpan sebagai `time_puskesmas_wet.tif`
+dan `time_hospital_wet.tif`.
+
+## 6. Dampak musim hujan
+
+| Lewat jalan dan berjalan kaki | Median, menit | Lebih dari 60 menit | Lebih dari 120 menit |
+|---|---|---|---|
+| ke puskesmas terdekat, kemarau | 15,5 | 41 desa, 43.013 jiwa (5,2%) | 1 desa |
+| ke puskesmas terdekat, hujan | 21,6 | 71 desa, 73.932 jiwa (9,0%) | 9 desa |
+| ke rumah sakit terdekat, kemarau | 37,7 | 106 desa, 114.685 jiwa (13,9%) | 13 desa |
+| ke rumah sakit terdekat, hujan | 48,1 | 161 desa, 190.465 jiwa (23,1%) | 39 desa |
+
+Kedua bagian skenario ini berdampak berbeda (ledger L85). Dengan jalan yang lebih lambat saja, median desa berjarak
+21,6 menit dari puskesmas, sama seperti dengan keduanya; dengan sungai saja, median tetap 15,5. Jalan yang lebih
+lambat menambah beberapa menit hampir di semua tempat. Sungai tidak menambah apa pun bagi sebagian besar desa, tetapi
+banyak bagi segelintir desa: untuk lebih dari 60 menit, jalan yang lebih lambat saja memberi 63 desa, sungai saja 51,
+keduanya 71.
+
+Untuk melihat lokasinya, Raster calculator: `("time_puskesmas_wet@1" - "time_puskesmas@1") / 60`, disimpan sebagai
+`wet_minus_dry.tif`.
+
+![Tambahan waktu tempuh ke puskesmas terdekat pada musim hujan.](images/09-wet.png){fig-alt="Peta Sumba dalam gradasi merah: sebagian besar daratan bertambah 1 sampai 30 menit, dan bercak merah tua dengan tambahan lebih dari 60 menit di bagian tengah, timur, dan sepanjang pantai selatan, jauh dari segitiga puskesmas."}
+
+Untuk 114 desa, musim hujan menambah lebih dari 10 menit, untuk 21 desa lebih dari 30 menit, dan untuk 5 desa lebih
+dari satu jam. Lailunggi paling terdampak: 125,8 menit lebih lama ke puskesmas, dan 231,9 menit lebih lama ke rumah
+sakit, yang kemudian berjarak 296,4 menit.
+
+Lima desa sama sekali tidak mendapat waktu musim hujan: Ana Wolu, Janggamangu, Watupuda, Waimbidi dan Kadahang. Titik
+desanya jatuh di sel sungai, yang ditutup oleh skenario. Penduduknya tinggal di salah satu tepi sungai; Bab 10
+menghitung penduduk sel demi sel, bukan di titik desa.
+
+## 7. Pemeriksaan: apakah sungai yang ditutup benar-benar tertutup?
+
+**Garis tipis bocor.** `qgis/check_ch09.py` membuat raster uji 72 detik per sel dengan garis sel no data yang
+melintanginya, menjalankan **r.cost** dari satu sisi, dan membaca waktu 10 sel jauhnya di sisi lain: 12,0 menit lurus
+menyeberang, bila garis itu tidak menghentikan apa pun (ledger L86).
+
+| Garis sel no data | Waktu menyeberang, menit, 8 / 16 tetangga |
+|---|---|
+| lurus, utara ke selatan | 77,0 / 75,3: memutari ujung garis |
+| diagonal, satu sel di setiap baris (garis tengah) | 13,0 / 12,8: menembusnya |
+| diagonal, all touched (dua sel di setiap baris) | 87,7 / 86,2: memutari ujungnya |
+
+Langkah diagonal **r.cost** hanya melihat sel yang ditinggalkannya dan sel yang ditujunya (ledger L75). Garis diagonal
+yang digambar selebar satu sel memiliki sel-sel yang hanya bersentuhan di sudutnya, dan langkah dari satu sisi ke sisi
+lain lewat di antara dua sel itu. Knight's move tidak membantunya menembus garis yang rapat: garis lurus atau garis
+all touched tetap menahan, baik dengan 8 maupun 16 tetangga. `rcost_by_hand.py` memberi waktu yang sama dengan
+**r.cost** untuk setiap sel dari keenam pengujian itu.
+
+Di Sumba, rasterisasi `rivers` sekali lagi tanpa `-at`, sebagai `barrier_thin.tif`, lalu perhatikan dari dekat sungai
+yang membentang secara diagonal:
+
+![Sungai diagonal, dari dekat: biru tua adalah sel garis tengah saja, yang bersentuhan di sudutnya; biru muda adalah sel yang ditambahkan -at.](images/09-thin.png){fig-alt="Tampilan dekat garis sungai yang membentang diagonal melintasi grid sel: rantai sel biru tua yang hanya bersentuhan di sudutnya, dengan sel biru muda mengisi celah di antaranya di kedua sisi."}
+
+**Setiap perlintasan di Sumba.** Skrip pemeriksaan itu juga menguji setiap perlintasan dari 307 perlintasan: dua
+titik 300 m dari perlintasan, satu di setiap tepi sungai, dan waktu di antara keduanya dalam jendela 4 km dari
+`friction_wet`, dibandingkan dengan waktu yang sama ketika sungai terbuka. Sebanyak 63 perlintasan dilewatkan karena
+salah satu titiknya jatuh di air. Dari 169 jembatan, 162 memerlukan waktu dengan selisih paling banyak 5% dari waktu
+saat sungai terbuka. Dari 75 perlintasan tertutup, tidak ada satu pun yang demikian: 17 tidak memiliki jalur untuk menyeberang di dalam jendela, 43 memerlukan waktu lebih dari dua kali lipat, dan 15 antara 1,05 dan 2 kali, yang di
+dekatnya ada jalan lain untuk menyeberang (ledger L87).
+
+Untuk mencobanya sendiri, pakai **Identify Features** pada `time_puskesmas_wet` dan `time_puskesmas` di kedua sisi
+perlintasan pada gambar di bagian 5.
+
+## Checkpoint
+
+Anda siap untuk Bab 10 bila semua ini terpenuhi:
+
+1. `friction_dry.tif` sudah memuat jalan: `roads_sorted` dibuat dengan `fid` dibuang, dan jalan trunk menunjukkan
+   5,14 detik per sel.
+2. `time_puskesmas.tif` memberi median desa 15,5 menit, dan `time_hospital.tif` 37,7 menit.
+3. Untuk desa di sel jalan yang puskesmasnya juga di sel jalan, raster berselisih beberapa menit saja dari `pk_min`,
+   dan tidak pernah lebih besar.
+4. `barrier.tif` dibuat dengan NoData 255 dan `-at`, dan memiliki 28.494 sel bernilai 1 setelah jalan dan perlintasan
+   tertutup dituliskan.
+5. `time_puskesmas_wet.tif` memberi median desa 21,6 menit, dan Lailunggi sekitar dua jam lebih lama daripada pada
+   musim kemarau.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Mengurutkan jalan tidak mengubah apa pun | field `fid` mengembalikan urutan lama | **Drop field(s)** `fid` sebelum **Order by expression** |
+| `friction_dry` tampak tidak berubah setelah Rasterize | QGIS masih menampilkan salinan yang dibacanya sebelumnya | hapus layer itu lalu tambahkan lagi |
+| `friction_wet` no data di semua sel | `barrier` memiliki NoData 0 | rasterisasi lagi sungai dengan NoData 255 |
+| Pejalan kaki masih menyeberangi beberapa sungai | dirasterisasi tanpa `-at` | rasterisasi lagi `rivers` dengan `-at` |
+| Perlintasan yang ditutup masih terbuka | jalan membuka sel sungai di luar satu sel | buffer perlintasan sebelum menuliskannya |
+| Log GRASS menampilkan `ERROR 6: ... SetColorTable() only supported for Byte or UInt16 bands` | seperti di Bab 8 | abaikan: rasternya tetap ditulis |
+
+## Selanjutnya
+
+Empat raster sekarang menunjukkan seberapa jauh setiap sel di Sumba dari layanan kesehatan, lewat jalan dan berjalan
+kaki, pada dua musim. Bagian III menanyakan siapa yang tinggal di sel-sel itu. Bab 10 menumpangkan grid penduduk dari
+Bab 4 pada waktu tempuh ini dan menghitung penduduk yang berada di luar 60 dan 120 menit dari puskesmas dan 2 jam dari
+rumah sakit, per desa dan kecamatan.

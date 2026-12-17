@@ -1,0 +1,295 @@
+---
+title: "Chapter 11: How sure are we"
+glance:
+  build: "four more frictions and five more counts of the people beyond 2 hours of a hospital, run as batches, a table of how far each count moves, and `kabupaten_routes`: the rainy-season count by kabupaten, added up four ways that agree"
+  needs: "the project `sumba.qgz` of Chapter 10, with `friction_walk.tif` (Chapter 8), `friction_dry.tif` and `roads_sorted` (Chapter 9), `people_over_hospital.tif`, `people_over_hospital_wet.tif` and `desa_reach` (Chapter 10); `hospitals_net` (Chapter 7) and `sumba_ghsl_2025` (Chapter 4)"
+  time: "about 90 minutes"
+  level: "intermediate; Chapters 1 to 10 done"
+---
+
+# Chapter 11: How sure are we
+
+Chapter 10 counted 1,992 people beyond 2 hours of a hospital in the dry season. That number rests on choices made on
+the way: the road speeds of Chapter 6, the walking speed of Chapter 8, the facility points of Chapter 2, and the
+population grid of Chapter 4. This chapter changes them one at a time and counts again, to see which of them the
+answer depends on. Rerunning a chain of tools for several inputs is what **batch processing** is for.
+
+Then it adds up the people of Chapter 10 by kabupaten in four ways, with Zonal statistics, an `aggregate()`
+expression, an `overlay_contains()` expression and a virtual layer, and checks that they agree.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- run one tool many times with **Run as Batch Process**, fill a column with **Fill Down**, and save a batch to
+  run again;
+- build a friction with other road speeds or another walking speed;
+- say which input the count of people out of reach depends on most, and give the count as a range;
+- read **Raster layer statistics** for several rasters at once in the **Results Viewer**;
+- add up desa into kabupaten with `aggregate()`, `overlay_contains()` and a virtual layer, and say why
+  `overlay_intersects()` adds up too much.
+
+**Before running** this chapter, finish Chapter 10 and open `sumba/sumba.qgz`. You need in `sumba/data` the files
+`friction_walk.tif` (Chapter 8), `friction_dry.tif` (Chapter 9), and `over_hospital_grown.tif`,
+`over_puskesmas_grown.tif`, `people_over_hospital.tif` and `people_over_hospital_wet.tif` (Chapter 10); in
+`sumba.gpkg` the layers `roads_sorted` (Chapter 9), `hospitals_net` (Chapter 7), `kabupaten` and `desa_reach`
+(Chapter 10); and the layers `sumba_population_2025` and `sumba_ghsl_2025` (Chapter 4).
+
+## 1. What could be different
+
+| Input | Chapter 10 used | This chapter tries |
+|---|---|---|
+| Road speeds | the speed of each road class, Chapter 6 (ledger L55) | every road 25% slower, and 25% faster |
+| Walking speed | Tobler's function times 0.6, Chapter 8 | walking 25% slower, and 25% faster |
+| Where a facility is | its point from Chapter 2 | every facility on its road node from Chapter 7; the puskesmas without the 21 whose point came from a desa or a kecamatan |
+| Where people live | WorldPop | GHSL (Chapter 4) |
+
+The 25% is a round step chosen to test, not a measured error of the speeds. Each test changes one input and keeps
+the others as in Chapter 10, in the dry season. You will run the count of people beyond 2 hours of a hospital for
+every test; the count beyond the puskesmas limit takes two **r.cost** for each test (Chapter 10, section 2), and the
+check script has run it for you (section 6).
+
+## 2. Four more frictions
+
+1. Open the **Field Calculator** on `roads_sorted` (Chapter 9) and add two fields, **Decimal number**:
+   `road_s_slow` as `360 / (0.75 * "speed")` and `road_s_fast` as `360 / (1.25 * "speed")`. A road 25% slower takes
+   1 / 0.75 times the seconds. `roads_sorted` is already in order, slowest first; one factor for every road keeps
+   that order, so the fastest road in a cell still wins (ledger L98).
+2. **Raster calculator**, twice: `"friction_walk@1" / 0.75` saved as `friction_walk_slow.tif`, and
+   `"friction_walk@1" / 1.25` saved as `friction_walk_fast.tif`.
+
+Each friction is a copy of a walking friction with the roads written into it, as in Chapter 9. Four copies, four
+writes: the first batch. Open **Processing Toolbox > GDAL > Raster conversion > Translate (convert format)** and click
+**Run as Batch Process…** at the bottom of the dialog. Each row of the table is one run. Click **Add row** (the green
+plus) until there are four rows, fill them as below, and tick **Load layers on completion** under the table:
+
+| Input layer | Converted |
+|---|---|
+| `friction_walk` | `sumba/data/friction_road_slow.tif` |
+| `friction_walk` | `sumba/data/friction_road_fast.tif` |
+| `friction_walk_slow` | `sumba/data/friction_dry_walk_slow.tif` |
+| `friction_walk_fast` | `sumba/data/friction_dry_walk_fast.tif` |
+
+Click **Run**. Then the same for **GDAL > Vector conversion > Rasterize (overwrite with attribute)**: **Input vector
+layer** `roads_sorted` in the first row, then click **Autofill…** at the top of that column and choose **Fill Down**
+to copy it to the other rows.
+
+| Input vector layer | Input raster layer | Field to use for burn in value |
+|---|---|---|
+| `roads_sorted` | `friction_road_slow` | `road_s_slow` |
+| `roads_sorted` | `friction_road_fast` | `road_s_fast` |
+| `roads_sorted` | `friction_dry_walk_slow` | `road_s` |
+| `roads_sorted` | `friction_dry_walk_fast` | `road_s` |
+
+Against `friction_dry`, the road cells of `friction_road_slow` take 1.3333 times as long and the other cells the
+same; in `friction_dry_walk_slow` it is the other way round. The fast pair gives 0.8 (ledger L98).
+
+## 3. A batch of r.cost
+
+Open **r.cost** and click **Run as Batch Process…**. Five rows: four new frictions from `hospitals`, and the friction
+of Chapter 10 from `hospitals_net`, the hospitals moved onto their road node in Chapter 7.
+
+| Unit cost layer | Start points | Cumulative cost |
+|---|---|---|
+| `friction_road_slow` | `hospitals` | `sumba/data/time_hospital_road_slow.tif` |
+| `friction_road_fast` | `hospitals` | `sumba/data/time_hospital_road_fast.tif` |
+| `friction_dry_walk_slow` | `hospitals` | `sumba/data/time_hospital_walk_slow.tif` |
+| `friction_dry_walk_fast` | `hospitals` | `sumba/data/time_hospital_walk_fast.tif` |
+| `friction_dry` | `hospitals_net` | `sumba/data/time_hospital_on_road.tif` |
+
+Set **Use the 'Knight's move'** and **Keep null values** to **Yes** in the first row and use **Fill Down** for both
+columns. Leave **Cost allocation map** and **Movement directions** empty in every row, and tick **Load layers on
+completion**.
+
+![r.cost as a batch: one row for each test. The output column, Cumulative cost, is further right; scroll the table to reach it.](images/11-batch.png){fig-alt="The r.cost batch dialog with five numbered rows under a row of Autofill buttons. Unit cost layer is friction_road_slow, friction_road_fast, friction_dry_walk_slow, friction_dry_walk_fast and friction_dry; the Knight's move and Keep null values columns say Yes; Start points is hospitals in four rows and hospitals_net in the last. Load layers on completion is ticked."}
+
+Two more things in the batch dialog. The buttons **Save** (the disk) and **Open** (the folder) above the table keep it
+as a `.json` file,
+so the same batch can run again after an input changes. And a click on **…** in an output cell offers **Autofill
+settings**: **Fill with numbers**, or **Fill with parameter values**, which names each file after a parameter of its
+row.
+
+How far did the facilities move? The hospitals in `hospitals_net` lie a median 33 m from their point, at most 71 m.
+The puskesmas in `puskesmas_net` lie a median 66 m away, but eight more than 500 m, and one 2,802 m (ledger L99).
+
+## 4. The rest of the chain, batch by batch
+
+The same steps as Chapter 10, each a batch of five rows, one for each `time_hospital_` raster of section 3:
+
+1. **r.grow**: **Radius of buffer in raster cells** `2.5`, **Metric** `euclidean`, saved as
+   `time_hospital_road_slow_grown.tif` and so on.
+2. **Warp (reproject)**: **Target CRS** EPSG:4326, **Nearest Neighbour**, resolution `0.00083333333`, extent of
+   `sumba_population_2025`, saved as `..._grown_4326.tif`. Fill the first row and use **Fill Down** for everything
+   but the input and the output.
+3. **Raster calculator**: in each row, **Reference layer(s)** `sumba_population_2025` and that row's
+   `_grown_4326` raster, and the expression, for the first row
+
+   ```
+   "sumba_population_2025@1" * ("time_hospital_road_slow_grown_4326@1" > 7200)
+   ```
+
+   saved as `people_hospital_road_slow.tif` and so on.
+
+This time **r.grow** runs on the time itself, not on the seconds past the limit as in Chapter 10. It copies the
+values into the cells around, so testing `> 7200` afterwards gives the same cells as testing `> 0` on
+`over_hospital`.
+
+Then **Raster analysis > Raster layer statistics** as a batch of six rows: `people_over_hospital` of Chapter 10 and
+the five new `people_hospital_` rasters. A tool whose results are numbers gives a summary at the end of a batch:
+open **Processing > Results Viewer** and double-click the entry `rasterlayerstatistics [summary]`. It lists the
+**Parameters** and the **Results** of each row, among them **Sum**.
+
+## 5. What moves the count
+
+The people beyond the limit on the population grid, dry season:
+
+| Test | Beyond 2 hours of a hospital | Mean trip to a hospital, minutes |
+|---|---|---|
+| Chapter 10 | 1,992 | 25.45 |
+| roads 25% slower | 6,518 (3.27 times) | 33.19 |
+| roads 25% faster | 1,280 (0.64 times) | 20.80 |
+| walking 25% slower | 3,443 (1.73 times) | 26.18 |
+| walking 25% faster | 1,267 (0.64 times) | 25.00 |
+| hospitals on their road node | 1,975 (0.99 times) | 25.12 |
+
+The mean trip, weighted by people as in Chapter 10, moves by a few minutes. The count beyond 2 hours moves by a factor
+of up to 3 (ledger L100). A mean is made of every trip, most of them short. A count beyond a limit is made of the long
+trips only, and 25% of a long trip is many minutes. So the number of people out of reach is much less sure than the
+typical trip.
+
+Moving the hospitals onto their road node changes almost nothing: they moved 71 m at most.
+
+## 6. The puskesmas, from the check script
+
+The same tests for the puskesmas limit need, for each test, **r.cost** from `puskesmas_remote` and from
+`puskesmas_other` and the calculator of Chapter 10, section 2. `qgis/check_ch11.py` runs them all (ledger L100):
+
+| Test | Beyond the puskesmas limit, 60 or 120 minutes | Mean trip to the nearest puskesmas, minutes |
+|---|---|---|
+| Chapter 10 | 808 | 11.75 |
+| roads 25% slower | 1,058 (1.31 times) | 14.75 |
+| roads 25% faster | 661 (0.82 times) | 9.92 |
+| walking 25% slower | 1,680 (2.08 times) | 12.60 |
+| walking 25% faster | 250 (0.31 times) | 11.21 |
+| puskesmas on their road node | 697 (0.86 times) | 10.16 |
+| without the 21 puskesmas placed from a desa or kecamatan | 811 (1.00 times) | 13.38 |
+
+For the hospital, road speed moves the count most; for the puskesmas, walking speed does. Leaving out the 21
+puskesmas whose point is least sure, a third of them, adds 1.6 minutes to the mean trip but 3 people to the count
+beyond the limit: the 39 that are left still reach nearly everyone within their limit in the dry season.
+
+To try one yourself, extract `puskesmas_remote` and `puskesmas_other` from `puskesmas_net` with the expressions of
+Chapter 10, run **r.cost** from each on `friction_dry`, and follow Chapter 10 from section 2.
+
+## 7. Which people: GHSL
+
+The population grid is an input too. Chapter 4 found GHSL and WorldPop close for the island, but not desa by desa
+(ledger L43). To count with GHSL, move the times onto its grid as Chapter 10 moved them onto WorldPop's:
+
+1. **Warp (reproject)** of `over_hospital_grown`: **Target CRS** the CRS of `sumba_ghsl_2025` (World Mollweide,
+   ESRI:54009), **Nearest Neighbour**, resolution `100`, extent **Calculate from Layer > sumba_ghsl_2025**. Saved as
+   `over_hospital_grown_ghsl.tif`. The same for `over_puskesmas_grown`.
+2. **Raster calculator**: `"sumba_ghsl_2025@1" * ("over_hospital_grown_ghsl@1" > 0)`, and the same for the puskesmas.
+
+| Population grid | Beyond 2 hours of a hospital | Beyond the puskesmas limit | People on the grid |
+|---|---|---|---|
+| WorldPop | 1,992 (0.24%) | 808 (0.10%) | 825,476 |
+| GHSL | 745 (0.09%) | 266 (0.03%) | 848,641 |
+
+GHSL counts about a third as many people out of reach, with more people on the island (ledger L101). The two grids
+put the same island's people in different cells, and the far cells are where the count is made. The choice of grid
+moves the count as much as the road speeds do.
+
+So what can be said? In the dry season, by road and foot, somewhere between about 750 and 6,500 people on Sumba live
+more than 2 hours from a hospital, and between about 250 and 1,700 beyond the limit for a puskesmas: well under 1%
+of the island either way. A count reported without its range says more than the inputs know.
+
+## 8. The same totals four ways
+
+Chapter 10 found 15,341 people inside the kecamatan beyond 2 hours of a hospital in the rainy season. Here is the same
+number by kabupaten, four ways.
+
+**Zonal statistics.** Run **Zonal statistics** (Sum) on `kabupaten` with `people_over_hospital_wet`, prefix
+`out_rs_wet_`, and save it to `sumba.gpkg` as `kabupaten_routes`. This counts the cells, as Chapter 10 did.
+
+**An aggregate.** The other three add up the desa of `desa_reach`. Open the **Field Calculator** on
+`kabupaten_routes`, new field `by_aggregate`, **Decimal number**:
+
+```
+aggregate('desa_reach', 'sum', "out_rs_wet_sum",
+          filter:="kab_kemendagri" = attribute(@parent, 'kab_kemendagri'))
+```
+
+`aggregate()` adds up a field of another layer. Inside `filter`, a bare field name is a field of `desa_reach`, and
+`@parent` is the kabupaten being calculated: so each kabupaten sums the desa that carry its code.
+
+**An overlay.** New field `by_overlay`:
+
+```
+array_sum(overlay_contains('desa_reach', "out_rs_wet_sum"))
+```
+
+`overlay_contains()` returns, as an array, the value of `out_rs_wet_sum` for every desa whose polygon the kabupaten
+contains; `array_sum()` adds them up. No code is needed, only the shapes.
+
+**A virtual layer.** **Layer > Add Layer > Add/Edit Virtual Layer…**, and in **Query**:
+
+```sql
+SELECT k.kabupaten, sum(d.out_rs_wet_sum) AS out_rs_wet, count(*) AS desa
+FROM kabupaten_routes k JOIN desa_reach d ON d.kab_kemendagri = k.kab_kemendagri
+GROUP BY k.kabupaten
+```
+
+Click **Add**. A virtual layer keeps only its query, in the project; its rows are made from the layers it reads.
+
+![kabupaten_routes: Zonal statistics (out_rs_wet_sum), aggregate() and overlay_contains(), and overlay_intersects() for comparison.](images/11-routes.png){fig-alt="The attribute table of kabupaten_routes with four rows, one per kabupaten. The columns out_rs_wet_sum, by_aggregate and by_overlay hold the same numbers in each row; by_intersects is larger in every row."}
+
+![The virtual layer: the same four numbers from SQL, with the number of desa in each kabupaten.](images/11-virtual.png){fig-alt="The attribute table of virtual_layer with four rows: kabupaten, out_rs_wet and desa."}
+
+| Kabupaten | Zonal statistics | `aggregate()` | `overlay_contains()` | Virtual layer | Desa |
+|---|---|---|---|---|---|
+| Sumba Barat | 78.68 | 78.68 | 78.68 | 78.68 | 74 |
+| Sumba Barat Daya | 15.85 | 15.85 | 15.85 | 15.85 | 175 |
+| Sumba Tengah | 492.15 | 492.15 | 492.15 | 492.15 | 65 |
+| Sumba Timur | 14,754.63 | 14,754.63 | 14,754.63 | 14,754.63 | 156 |
+| Sumba | 15,341.31 | 15,341.31 | 15,341.31 | 15,341.31 | 470 |
+
+## 9. Check: four routes, one total
+
+The four columns agree to the last digit; the largest difference from Zonal statistics, in any kabupaten, is
+0.000000, and the desa add up to 470 (ledger L102). That is the check of this chapter, and it holds for two reasons
+that can each fail: every desa has the code of its kabupaten, and every desa lies inside its kabupaten.
+
+The fourth column of the table picture is a trap. `overlay_intersects()` in place of `overlay_contains()` gives
+15,796.37 for the island, 455 people too many, and counts 545 desa instead of 470: a desa that touches the boundary
+of the next kabupaten intersects it too, and is counted in both (ledger L102). Where polygons share their edges,
+`intersects` is the wrong question.
+
+The virtual layer can join by shape too, with `ON ST_Contains(k.geometry, ST_PointOnSurface(d.geometry))`: each desa
+goes to the kabupaten that holds a point inside it. It gives the same four numbers (ledger L102).
+
+## Checkpoint
+
+You are ready for Chapter 12 when all of these are true:
+
+1. `friction_road_slow`, `friction_road_fast`, `friction_dry_walk_slow` and `friction_dry_walk_fast` exist, with
+   roads in them.
+2. The batch summary in the **Results Viewer** gives a **Sum** of about 6,518 for `people_hospital_road_slow` and
+   1,975 for `people_hospital_on_road`.
+3. You can say which input moves the hospital count most, and which the puskesmas count.
+4. `kabupaten_routes` has `out_rs_wet_sum`, `by_aggregate` and `by_overlay` equal in every row, and the virtual layer
+   gives the same.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `friction_road_slow` is the same as `friction_walk` | Rasterize wrote into another copy, or was not run | run **Rasterize (overwrite with attribute)** with **Input raster layer** `friction_road_slow` |
+| No summary in the **Results Viewer** | it opens from **Processing > Results Viewer** | open the panel; the entry is `rasterlayerstatistics [summary]` |
+| `aggregate()` gives the same sum in every row | `attribute(@parent, ...)` left out | the filter must compare the desa's code with the parent's |
+| `by_overlay` is too large | `overlay_intersects()` used | use `overlay_contains()` |
+| The virtual layer says a table does not exist | a layer name spelled differently | use the names of the Layers panel; put a name with spaces in double quotes |
+
+## What comes next
+
+Every count so far comes from this tutorial's own chain. Chapter 12 holds it against a source made independently:
+the travel-time maps that Weiss and others published in 2020 for the whole world, in `sumba/data` since Chapter 1. It
+maps where the two agree and where they do not, and asks why.

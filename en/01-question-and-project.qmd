@@ -1,0 +1,364 @@
+---
+title: "Chapter 1: The question and the project"
+glance:
+  build: "a project `sumba.qgz` in SRGI2013 / UTM zone 50S, one GeoPackage `sumba.gpkg` with the boundaries and the puskesmas list, and the time limits of the tutorial as project variables"
+  needs: "QGIS 4.4, and the files of `sample-data/`"
+  time: "about 50 minutes"
+  level: "intermediate; you have done QGIS Basics: Mapping a Kabupaten, or know its Chapters 4 and 5"
+---
+
+# Chapter 1: The question and the project
+
+Sumba is an island of Nusa Tenggara Timur, about 10,900 km² in four kabupaten: Sumba Barat, Sumba Timur, Sumba
+Tengah and Sumba Barat Daya (ledger L3). About 850,000 people live there (ledger L12). They are served by 60
+puskesmas and 11 hospitals (ledger L5, L6). Counting is easy; the harder part is whether people can reach them.
+
+This tutorial asks one question: **who on Sumba lives farther from a puskesmas than the regulation allows, or more
+than two hours from a hospital, and where would one more puskesmas help most?** It answers with travel time, not
+straight-line distance, worked out in QGIS with the GRASS tools that come with it. Each result is checked by a
+second route before the next chapter builds on it.
+
+This chapter sets up the work. It puts the question in the words of the regulation, decides which facilities count,
+and chooses a coordinate system for an island that lies across the edge of two UTM zones. Then it starts the one
+GeoPackage and the one project that the whole tutorial uses.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- state the time limits for a puskesmas and a hospital, and say where each comes from;
+- say which facilities this tutorial counts, and why;
+- load a table without geometry and filter it;
+- find the UTM zones of a layer with an expression;
+- compare areas in two coordinate systems without reprojecting a layer;
+- save several layers into one GeoPackage, in a new coordinate system;
+- store settings of the analysis as project variables, and use them in an expression.
+
+**Before running** this chapter, install QGIS 4.4. This tutorial builds on
+[QGIS Basics: Mapping a Kabupaten](https://osgeo.id/basic-atlas/). Its Chapters 4 and 5 explain coordinate
+systems, UTM zones and SRGI2013, and this chapter does not explain them again.
+
+## 1. The question, in the words of the regulation
+
+What "close enough" means is written in a regulation of the Minister of Health: Peraturan Menteri Kesehatan Nomor 19
+Tahun 2024 tentang Penyelenggaraan Pusat Kesehatan Masyarakat. Pasal 10 sets where a puskesmas is built (ledger L17):
+
+- ayat (1): at least one puskesmas in every kecamatan;
+- ayat (3): one puskesmas for every 30,000 people;
+- ayat (5): the travel time to a puskesmas is at most **60 minutes from the farthest desa or kelurahan** in areas
+  that are not remote, and at most **120 minutes** in areas that are *terpencil* (remote) or *sangat terpencil*
+  (very remote), "dengan menggunakan moda transportasi yang banyak digunakan di daerah tersebut": by the means of
+  transport most used in the area.
+
+For hospitals there is no such article. This tutorial uses the indicator of the Lancet Commission on Global Surgery:
+the share of people living within **2 hours** of a hospital that can perform three operations, laparotomy,
+caesarean delivery and the fixing of an open fracture (ledger L18). SIRS, the hospital list of the Ministry, gives
+each hospital a type and a class, not the operations it performs (ledger L22). This tutorial counts all 11
+hospitals, and so gives the best case.
+
+| Facility | Time limit | Source |
+|---|---|---|
+| Puskesmas, area not remote | 60 minutes | Permenkes 19/2024 Pasal 10(5)a |
+| Puskesmas, area *terpencil* or *sangat terpencil* | 120 minutes | Permenkes 19/2024 Pasal 10(5)b |
+| Hospital | 120 minutes | Lancet Commission on Global Surgery |
+
+Three words in Pasal 10(5) shape the rest of the tutorial:
+
+- **"desa/kelurahan terjauh"**: the time is measured from where people live, not from the middle of a kecamatan.
+  This tutorial measures it for every desa and for every cell of a population grid.
+- **"moda transportasi yang banyak digunakan"**: the regulation does not name the means of transport, and no
+  source at hand says which one is most used on Sumba. Chapter 6 chooses speeds on the roads and Chapter 8 for
+  walking off them, and both say where their numbers come from.
+- **"kawasan terpencil"**: which areas are remote is not left to you. The list of puskesmas gives each one its
+  class (section 4).
+
+Ayat (3) is the easy test, and Sumba passes it: 850,300 people for 60 puskesmas is one puskesmas for every 14,172
+people (ledger L21). Enough puskesmas is not the same as puskesmas within reach, and that difference is what this
+tutorial measures.
+
+## 2. Which facilities count
+
+| Counted | Source | Number on Sumba |
+|---|---|---|
+| Puskesmas | the list of registered puskesmas of the Ministry of Health, KMK HK.01.07/MENKES/1690/2024 | 60 (ledger L5) |
+| Hospitals | SIRS, the hospital information system of the Ministry of Health | 11 (ledger L6) |
+
+The puskesmas list is the authority for what a puskesmas is: its name, its code, its kecamatan and its class. It has
+no coordinates; Chapter 2 finds them. BPS counts the same number of puskesmas in each kabupaten (ledger L7).
+
+Not counted: the *puskesmas pembantu* (pustu), *polindes* and *poskesdes*, the small posts that belong to a
+puskesmas, and private clinics and pharmacies. Pasal 10(5) sets its limit for the puskesmas, so this tutorial counts
+puskesmas. The pustu come back in Chapter 14, as the places where one more puskesmas could be made.
+
+OpenStreetMap has 166 health features on Sumba (ledger L8), all kinds mixed together. Chapter 2 measures how many
+of the 60 puskesmas it holds, and uses it to find places, not to decide what counts.
+
+## 3. A folder and a project
+
+1. Make a folder `sumba`, and inside it a folder `data`.
+2. Copy every file of `sample-data/` that does not end in `.py` into `sumba/data`.
+3. Start QGIS and choose **Project > New**.
+4. Choose **Project > Save As…**, go to the folder `sumba`, and save the project as `sumba.qgz`.
+
+| File | Holds |
+|---|---|
+| `sumba_boundaries.gpkg` | the kabupaten, kecamatan and desa of Sumba, from Badan Informasi Geospasial (ledger L1) |
+| `puskesmas_kmk_2024.csv` | the 60 puskesmas of the Ministry's list, without coordinates (ledger L5) |
+| `hospitals_sirs.csv` | the 11 hospitals of SIRS, with coordinates (ledger L6) |
+| `sumba_osm.gpkg` | roads, rivers, health features and place names from OpenStreetMap (ledger L8) |
+| `sumba_population_2025.tif`, `sumba_dem.tif`, `sumba_landcover.tif` | people, height and land cover, on one grid of about 90 m (ledger L10) |
+| `sumba_ghsl_2025.tif` | a second population grid, GHSL, on its own 100 m grid in World Mollweide, for Chapter 4 (ledger L38) |
+| `weiss2020_motorized.tif`, `weiss2020_walking.tif` | a published map of travel time to health care, for Chapter 12 (ledger L14) |
+| `bps_sumba.csv` | figures of BPS for the four kabupaten, to check results against (ledger L12) |
+
+This chapter uses the first two. The terms of every file are in `LICENSE-CONTENT.md`; the boundaries of BIG may be
+used for non-commercial purposes only (ledger L2).
+
+## 4. The puskesmas list
+
+A CSV file with no coordinates is still a layer in QGIS: a table without geometry.
+
+1. Choose **Layer > Add Layer > Add Delimited Text Layer…**.
+2. **File name**: `sumba/data/puskesmas_kmk_2024.csv`. **File Format**: **CSV (comma separated values)**.
+3. **Record and Fields Options**: tick **First record has field names** and **Detect field types**.
+4. **Geometry Definition**: **No geometry (attribute only table)**.
+5. Click **Add**, and **Close**.
+
+The layer `puskesmas_kmk_2024` appears in the **Layers** panel with a table icon. Open its attribute table (F6): 60
+rows, one per puskesmas (ledger L21). The title bar of the table counts the rows, and after a filter also the rows
+it keeps.
+
+| Field | Holds |
+|---|---|
+| `kode` | the code of the puskesmas in the Ministry's list |
+| `nama`, `alamat` | name and address |
+| `kecamatan`, `kabupaten`, `provinsi` | where it is |
+| `kemampuan_pelayanan` | `Rawat Inap` (with beds) or `Non Rawat Inap` |
+| `karakteristik_wilayah` | the class of its area: `Perkotaan`, `Perdesaan`, `Terpencil` or `Sangat Terpencil` |
+
+Which puskesmas get 120 minutes? Click **Show All Features** at the bottom left, choose **Advanced Filter
+(Expression)**, type this filter, and click **OK**:
+
+```
+"karakteristik_wilayah" IN ('Terpencil', 'Sangat Terpencil')
+```
+
+![The puskesmas whose area is terpencil or sangat terpencil: 40 of 60.](images/01-puskesmas.png){fig-alt="The attribute table of puskesmas_kmk_2024 after the filter. The columns are kode, nama, alamat, kecamatan, kabupaten, provinsi, kemampuan_pelayanan and karakteristik_wilayah. The visible rows are puskesmas of Sumba Timur such as NGGOA, LEWA TIDAHU, KOMBAPARI and MALAHAR, and each has Terpencil or Sangat Terpencil in the last column."}
+
+40 of the 60 puskesmas are in remote or very remote areas, so the limit is 120 minutes for 40 of them and 60 minutes
+for 20 (ledger L21). On Sumba the longer limit is the common case.
+
+Text in a filter must match exactly, capitals included: `"karakteristik_wilayah" = 'terpencil'` keeps no row at all
+(ledger L21). When a filter keeps nothing, look at the values first: in the expression dialog, **Fields and
+Values**, then **All Unique**.
+
+Show all features again, and close the table.
+
+## 5. Where Sumba lies
+
+In the **Browser** panel, open `sumba/data/sumba_boundaries.gpkg` and drag its layer `kabupaten` into the **Layers**
+panel. The project is in EPSG:4326, in degrees, like the layer.
+
+![The four kabupaten of Sumba. The red line, drawn on the picture, is 120° East, the edge between UTM zones 50 and 51.](images/01-sumba.png){fig-alt="The QGIS window with the layers kabupaten and puskesmas_kmk_2024, the second with a table icon. The map shows the island of Sumba in one pale colour, cut by thin lines into four kabupaten, the largest in the east. A vertical red line crosses the eastern kabupaten, Sumba Timur, about a third of the way from its western end. The status bar shows EPSG:4326."}
+
+Basic-atlas Chapter 5 found the UTM zone of a place by its longitude: zone = the whole part of (longitude + 180) / 6,
+plus one. An expression does that for every kabupaten. Select `kabupaten` and open the field calculator (Ctrl+I).
+In the expression box, type:
+
+```
+floor((x_min($geometry) + 180) / 6) + 1
+```
+
+`x_min($geometry)` is the westernmost longitude of a feature; `floor` keeps the whole part of a number. **Feature**
+shows each kabupaten by its first field, the BPS code. With the arrows next to it, go to `5302`, Sumba Timur: the
+preview says 50. Change `x_min` into `x_max`, the easternmost longitude: the preview says 51 (ledger L19).
+
+![The zone of the east end of Sumba Timur is 51; its west end is in zone 50.](images/01-zone.png){fig-alt="The Field Calculator on kabupaten. The expression box holds floor((x_max($geometry) + 180) / 6) + 1. Below it, Feature: 5302, and Preview: 51."}
+
+| Kabupaten | West end | East end | Zones |
+|---|---|---|---|
+| Sumba Barat Daya | 118.93° E | 119.41° E | 50 |
+| Sumba Barat | 119.14° E | 119.55° E | 50 |
+| Sumba Tengah | 119.40° E | 119.93° E | 50 |
+| Sumba Timur | 119.67° E | 120.85° E | 50 and 51 |
+
+Three kabupaten lie in zone 50. Sumba Timur lies across the line, and it is the largest: 51.0% of the area of the
+island is east of 120° E (ledger L3, L19). By area, the island is split almost in half. Click **Cancel**.
+
+## 6. Which zone? Measure, do not guess
+
+A UTM zone is drawn for the 6° it covers, and it can be used a little beyond them: the stretching grows slowly with
+the distance from the middle of the zone. So both zones are possible. The question is which one stretches Sumba
+less, and an expression can answer it before anything is reprojected.
+
+`transform` moves a geometry from one CRS to another inside an expression, and `area` then measures it on the flat
+plane of that CRS. `$area` measures on the ellipsoid, which is the reference (basic-atlas Chapter 5). Make three
+virtual fields on `kabupaten`, each with the field calculator: tick **Create virtual field**, choose **Decimal number
+(real)**, and give these names and expressions.
+
+| Output field name | Expression |
+|---|---|
+| `km2_ellipsoid` | `$area / 1000000` |
+| `km2_utm50s` | `area(transform($geometry, 'EPSG:4326', 'EPSG:9490')) / 1000000` |
+| `km2_utm51s` | `area(transform($geometry, 'EPSG:4326', 'EPSG:9491')) / 1000000` |
+
+EPSG:9490 is SRGI2013 / UTM zone 50S, and EPSG:9491 is SRGI2013 / UTM zone 51S (ledger L19). Open the attribute
+table:
+
+![Three areas for each kabupaten: on the ellipsoid, and flat in each of the two UTM zones.](images/01-areas.png){fig-alt="The attribute table of kabupaten with the columns fid, kab_bps, kab_kemendagri, kabupaten, km2_ellipsoid, km2_utm50s and km2_utm51s, four rows with many decimals. Sumba Barat 755.836..., 756.513..., 758.184...; Sumba Timur 6976.308..., 6992.895..., 6986.536...; Sumba Tengah 1786.650..., 1789.025..., 1791.149...; Sumba Barat Daya 1381.957..., 1382.812..., 1386.892...."}
+
+| Kabupaten | Ellipsoid, km² | Zone 50S | Zone 51S | BPS, km² |
+|---|---|---|---|---|
+| Sumba Barat | 755.84 | 756.51 (+0.09%) | 758.18 (+0.31%) | 755.84 |
+| Sumba Timur | 6,976.31 | 6,992.90 (+0.24%) | 6,986.54 (+0.15%) | 6,975.20 |
+| Sumba Tengah | 1,786.65 | 1,789.03 (+0.13%) | 1,791.15 (+0.25%) | 1,786.44 |
+| Sumba Barat Daya | 1,381.96 | 1,382.81 (+0.06%) | 1,386.89 (+0.36%) | 1,381.94 |
+| **Sumba** | **10,900.75** | **10,921.25 (+0.19%)** | **10,922.76 (+0.20%)** | **10,899.42** |
+
+The percentages are the difference from the ellipsoid (ledger L20). Three things to read in this table:
+
+- **Both zones are close.** The whole island is 0.19% too large in zone 50S and 0.20% in zone 51S. Areas grow by
+  about twice as much as lengths: the straight line from Waikabubak to Waingapu is 93.71 km on the ellipsoid, 93.79
+  km in zone 50S and 93.82 km in zone 51S, 0.08% and 0.11% too long (ledger L20).
+- **Zone 50S is better for more of the island.** It is closer for three kabupaten and for the island as a whole;
+  zone 51S is closer only for Sumba Timur.
+- **The ellipsoid agrees with BPS.** For every kabupaten, the area of BPS is within 1.2 km² of `$area` (ledger L3,
+  L20).
+
+This tutorial uses **SRGI2013 / UTM zone 50S (EPSG:9490)**. The difference between the zones is small, and
+it is small next to what comes later: a road speed of 40 km/h that is really 39 km/h makes every trip on that road
+about 2.6% longer. The stretching still needs to be known, because the tools of Part II measure on the flat plane, not on
+the ellipsoid.
+
+Why a projected CRS at all? The travel-time tools of Part II add up time cell by cell, and they need cells whose
+sides are metres, not degrees. In EPSG:4326 a cell of 0.000833° is 92.2 m from north to south and 91.4 m from
+west to east in the middle of Sumba (ledger L20), and the difference grows towards the poles. Basic-atlas
+Chapter 5 explains why SRGI2013 rather than WGS 84 for Indonesian data.
+
+## 7. The project in SRGI2013 / UTM zone 50S
+
+1. Choose **Project > Properties…**, page **CRS**.
+2. In **Filter**, type `9490`, and click **SRGI2013 / UTM zone 50S** in the list of predefined systems.
+
+![Project Properties, page CRS: SRGI2013 / UTM zone 50S, EPSG:9490.](images/01-project-crs.png){fig-alt="The CRS page of Project Properties. The filter box holds 9490. In the list of predefined coordinate reference systems, under Projected and Universal Transverse Mercator (UTM), SRGI2013 / UTM zone 50S with the authority ID EPSG:9490 is selected. Below, its properties say Units: meters, and a small map shows the zone as a red strip from Kalimantan south over Bali and Lombok; the box of the layer, around Sumba, sits on the right edge of the strip and partly beyond it."}
+
+The small map on this page shows the zone as a strip, and Sumba on its right edge, partly beyond it. Click **OK**:
+the map looks almost the same, and the status bar shows `EPSG:9490`. The layer itself is still in degrees: QGIS
+reprojects it on the fly for the map. The next section saves it in metres.
+
+## 8. One GeoPackage for the whole tutorial
+
+Every layer this tutorial makes goes into one file, `sumba/data/sumba.gpkg`, in EPSG:9490. One file is easy to copy,
+and its layers cannot get separated.
+
+**The kabupaten.** Right-click `kabupaten` and choose **Export > Save Features As…**.
+
+1. **Format**: **GeoPackage**.
+2. **File name**: click the three dots, go to `sumba/data`, and type `sumba.gpkg`.
+3. **Layer name**: `kabupaten`.
+4. **CRS**: click the button at its right end and choose **SRGI2013 / UTM zone 50S** (EPSG:9490).
+5. Open **Select fields to export and their export options**, and untick `km2_ellipsoid`, `km2_utm50s` and
+   `km2_utm51s`. They answered the question of section 6; in a layer that is already in zone 50S they would only
+   confuse.
+6. Keep **Add saved file to map** ticked, and click **OK**.
+
+![Save Features As: the kabupaten go into sumba.gpkg, in SRGI2013 / UTM zone 50S.](images/01-save-as.png){fig-alt="The Save Vector Layer as dialog. Format GeoPackage; File name ending in sumba\\data\\sumba.gpkg; Layer name kabupaten; CRS EPSG:9490 - SRGI2013 / UTM zone 50S; Encoding UTF-8 greyed. Under Select fields to export and their export options, fid, kab_bps, kab_kemendagri and kabupaten are ticked, and km2_ellipsoid and km2_utm50s unticked, with the list scrolled so that km2_utm51s is just below. Add saved file to map is ticked."}
+
+A new layer appears, from `sumba.gpkg`, named after the file and the layer. Rename it `kabupaten` (right-click,
+**Rename Layer**). Remove the first one, from `sumba_boundaries.gpkg` (right-click, **Remove Layer…**), so the two
+cannot be mixed up.
+
+**The kecamatan and the desa.** Drag `kecamatan` and `desa` of `sumba_boundaries.gpkg` into the **Layers** panel,
+and save each the same way, into the same file `sumba.gpkg`, with **Layer name** `kecamatan` and `desa`. A new layer
+name adds a layer to the file without a question; only an existing name asks whether to overwrite (ledger L23).
+Rename the new layers `kecamatan` and `desa`, and remove the two layers of `sumba_boundaries.gpkg`.
+
+**The puskesmas list.** Save `puskesmas_kmk_2024` into `sumba.gpkg` as well, with **Layer name** `puskesmas_kmk`. A
+table without geometry goes into a GeoPackage as a table. Rename the new layer `puskesmas_kmk`, and remove the CSV
+layer.
+
+In the **Browser** panel, open `sumba.gpkg`: it holds `desa`, `kabupaten`, `kecamatan` and `puskesmas_kmk`. Save
+the project (Ctrl+S).
+
+## 9. The time limits as project variables
+
+The limits of section 1 are used in many chapters. Written into each expression, they would have to be changed in
+many places for the test of Chapter 11, which asks how the answer changes when they change. Stored once, as
+**project variables**, they are changed in one place.
+
+1. Choose **Project > Properties…**, page **Variables**.
+2. Click **Add variable**, the green plus at the bottom right, three times, and fill in the three new rows of the
+   group **Project**:
+
+| Variable | Value |
+|---|---|
+| `max_puskesmas_min` | 60 |
+| `max_puskesmas_remote_min` | 120 |
+| `max_hospital_min` | 120 |
+
+3. Click **OK**.
+
+![Project Properties, page Variables: the three time limits of the tutorial, in minutes.](images/01-variables.png){fig-alt="The Variables page of Project Properties. A tree with the group Global closed and the group Project open: read-only rows from layer_ids and project_abstract to project_vertical_crs_wkt, among them project_crs 'EPSG:9490' and project_crs_description 'SRGI2013 / UTM zone 50S', and at the end the three new rows max_hospital_min 120, max_puskesmas_min 60 and max_puskesmas_remote_min 120. A green plus and a minus button sit below the tree."}
+
+A variable is read in an expression with `@` before its name. Select `puskesmas_kmk` and open the field calculator.
+Make a virtual field `limit_min`, of type **Integer (32 bit)**, with:
+
+```
+if("karakteristik_wilayah" IN ('Terpencil', 'Sangat Terpencil'),
+   @max_puskesmas_remote_min,
+   @max_puskesmas_min)
+```
+
+The field is virtual on purpose: it is worked out again whenever the variables change. A real field would keep the
+numbers of the day it was made. Filter the attribute table with `"limit_min" = 120`: 40 rows; with `"limit_min" =
+60`: 20 (ledger L21). Save the project: the variables and the virtual field are stored in `sumba.qgz`.
+
+## 10. Check: the area of Sumba
+
+Every chapter ends with a check against something outside the chapter. Here: is the island in `sumba.gpkg` as large
+as BPS says?
+
+Select `kabupaten` (the one from `sumba.gpkg`) and open the field calculator. Without making a field, type each of
+these and read the preview:
+
+| Expression | Measures | Preview |
+|---|---|---|
+| `sum(area($geometry)) / 1000000` | flat, in zone 50S | 10,921.25 |
+| `sum($area) / 1000000` | on the ellipsoid | 10,900.75 |
+
+`sum` adds up a value over every feature of the layer, so the preview is the whole island whichever feature is
+shown. BPS gives 755.84 + 6,975.20 + 1,786.44 + 1,381.94 = 10,899.42 km² for the four kabupaten (ledger L12). The
+ellipsoid agrees to 0.01%, and zone 50S is 0.20% larger (ledger L20).
+
+![The check: the island measured flat in zone 50S, 10,921 km², 0.2% more than BPS.](images/01-check.png){fig-alt="The Field Calculator on the kabupaten of sumba.gpkg. The expression box holds sum(area($geometry)) / 1000000; Feature: 5301; Preview: 10921.246788704826."}
+
+If the first preview says about 0.9, the layer is still in degrees: `area($geometry)` gave square degrees. If it says
+about 11,652, the layer is in the wrong zone: zone 48S gives that (ledger L20). Save the layer again with EPSG:9490.
+
+## Checkpoint
+
+You are ready for Chapter 2 when all of these are true:
+
+1. `sumba.qgz` opens in **EPSG:9490**, and the status bar counts metres.
+2. `sumba.gpkg` holds `kabupaten` (4), `kecamatan` (45), `desa` (470) and `puskesmas_kmk` (60), and no layer of the
+   project comes from `sumba_boundaries.gpkg` or the CSV file.
+3. **Project > Properties > Variables** shows `max_puskesmas_min` 60, `max_puskesmas_remote_min` 120 and
+   `max_hospital_min` 120.
+4. `puskesmas_kmk` has the virtual field `limit_min`: 120 for 40 puskesmas and 60 for 20.
+5. On `kabupaten`, `sum(area($geometry)) / 1000000` previews 10,921.25, within 0.2% of BPS.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A filter on `karakteristik_wilayah` keeps no row | the text differs in capitals or spaces | copy the value from **All Unique** in the expression dialog |
+| The CSV layer has a point symbol and no rows on the map, or **Add** stays grey | **Point coordinates** was left on | **Geometry Definition**: **No geometry (attribute only table)** |
+| `9490` finds nothing in the CRS list | a typing error, or a filter left in the box | clear the filter, then type `9490`; the name is SRGI2013 / UTM zone 50S |
+| The area check previews about 0.9 | the layer is the one from `sumba_boundaries.gpkg`, in degrees | select the `kabupaten` of `sumba.gpkg` |
+| The area check previews about 11,652 | the layer was saved in zone 48S (EPSG:9488) | save it again in EPSG:9490 |
+| QGIS asks whether to overwrite `sumba.gpkg` | the **Layer name** is one the file already has | give the new layer its own name; overwriting the file deletes every layer in it |
+| `@max_puskesmas_min` is NULL in the preview | the variable name differs, or the variables were not saved | compare the spelling on the **Variables** page, then save the project |
+
+## What comes next
+
+The question is fixed, and so are the coordinate system, the file and the limits. Chapter 2 gives the 60 puskesmas
+a place on the map: the Ministry's list has the names but no coordinates, OpenStreetMap has coordinates but other
+spellings and many gaps, and one hospital in SIRS lies 1,420 km from Sumba.

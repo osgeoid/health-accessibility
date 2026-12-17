@@ -1,0 +1,300 @@
+---
+title: "Chapter 3: A road network that works"
+glance:
+  build: "the layer `roads` in `sumba.gpkg`: some 24,400 road lines cut at every junction, each with the field `comp`, the piece of network it belongs to"
+  needs: "the project `sumba.qgz` of Chapter 2"
+  time: "about 60 minutes"
+  level: "intermediate; Chapters 1 and 2 done"
+---
+
+# Chapter 3: A road network that works
+
+A map of roads is not yet a network. On the map, two roads that touch look connected. For a routing tool they are
+connected only where they share a node. This chapter takes the 9,928 km of roads that OpenStreetMap has for Sumba,
+keeps the ones a vehicle can use, and makes every junction a node. Then it finds the roads that connect to nothing,
+and checks the whole result with a second tool that works in a different way.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- add up length by category with a virtual field and **Statistics by categories**;
+- choose the road classes a vehicle can use, and say what that leaves out;
+- run a GRASS tool from the Processing Toolbox and read its log;
+- count the pieces of a network with `v.net.components`;
+- cut lines at every junction with **Split with lines** and `v.clean`;
+- find near misses with **Validate network**, and decide whether to close them;
+- check a GRASS result with a native QGIS tool, **Service area (from point)**.
+
+**Before running** this chapter, finish Chapter 2 and open `sumba/sumba.qgz`. `sumba.gpkg` holds the boundaries,
+`hospitals` and `puskesmas`. The GRASS tools come with QGIS: in the **Processing Toolbox** you should see a group
+**GRASS**, and this chapter needs it.
+
+## 1. What a network needs
+
+A route can turn from one road onto another only at a node the two roads share. OpenStreetMap data can fail that
+rule in three ways:
+
+| Problem | What it looks like | What this chapter does |
+|---|---|---|
+| A road joins another in the middle of that road | the two touch on the map, but only one of them ends there | cut every road at every junction |
+| A road ends a few metres short of another | a small gap you see only when you zoom in | find the gaps, and leave them |
+| A group of roads touches no other road | a village street grid, or a track, on its own | find these pieces, and label each road with its piece |
+
+The first problem is the big one, as section 4 shows. The second is a judgement: some gaps are mapping errors,
+others are real, such as a road that stops at a river. The third is a fact about the data that later chapters
+must know.
+
+## 2. Road classes and their length
+
+1. In the **Browser** panel, open `sumba/data/sumba_osm.gpkg` and drag `roads` onto the map. Rename the new layer
+   `osm_roads`.
+2. Select `osm_roads`, open the field calculator (Ctrl+I), tick **Create virtual field**, name it `km`, type
+   **Decimal number (real)**, and type the expression `$length / 1000`. Click **OK**.
+
+`$length` measures on the ellipsoid of the project, as `$area` did in Chapter 1, so `km` is a true length whatever
+the CRS of the layer. Now add up those lengths per road class. In the **Processing Toolbox**, under **Vector
+analysis**, double-click **Statistics by categories**:
+
+1. **Input layer**: `osm_roads`.
+2. **Field to calculate statistics on**: `km`.
+3. **Field(s) with categories**: `highway`.
+4. Click **Run**, then **Close**.
+
+Open the attribute table of the new layer `Statistics by category` and click the header `sum` twice, to sort from
+the longest. The picture hides the other columns.
+
+![The road classes of OpenStreetMap on Sumba, with the number of ways and their length in km, longest first.](images/03-classes.png){fig-alt="The attribute table of Statistics by category with 19 rows, sorted by sum from the largest, with the columns highway, count and sum shown. The first rows: residential 5725 ways and 2819.6 km, unclassified 2022 and 2614.1, tertiary 507 and 1141.5, track 1643 and 1136.2, secondary 359 and 758.6, service 1572 and 709.4, trunk 207 and 313.1, path 702 and 213.8, primary 95 and 153.0."}
+
+The layer has 13,129 ways and 9,928.3 km (ledger L30). The `highway` tag says what kind of way each one is. Most of
+the length is in the small classes: `residential` and `unclassified` together are more than half. `trunk`, the
+highest class, is 313 km.
+
+## 3. The roads a vehicle can use
+
+Some classes are not for vehicles: `path`, `footway`, `bridleway`, `steps` and `pedestrian`. Three short ways
+tagged `emergency_access_point` are left out too. In the **Processing Toolbox**, under **Vector selection**,
+double-click **Extract by expression**. **Input layer**: `osm_roads`. **Expression**:
+
+```
+"highway" IN ('trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link',
+  'tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'service', 'track')
+```
+
+Click **Run**. `Matching features` has 12,259 ways and 9,656.2 km. The 870 ways left out are 272.1 km, nearly all
+`path` (702 ways, 213.8 km) and `footway` (125 ways, 40.8 km) (ledger L30). Walking is the subject of Chapters 8
+and 9.
+
+Save `Matching features` into `sumba.gpkg` as before: right-click, **Export > Save Features As…**, **GeoPackage**,
+**Layer name** `roads_osm`, **CRS** EPSG:9490. Under **Select fields to export**, untick `km`: the roads will be
+cut into pieces in section 5, and a stored length would then be wrong. Remove `Matching features`, and hide `osm_roads`.
+
+Two choices are made here, and both are assumptions that later chapters can test:
+
+- **`track` is kept.** Tracks are 1,136 km, more than all `secondary` roads. Chapter 6 gives them a low speed
+  instead of leaving them out.
+- **Every road is open in both directions.** 160 ways, 94.2 km, have `oneway` = `yes` (ledger L30), 1% of the
+  length. This tutorial ignores them.
+
+## 4. How many pieces is the network in?
+
+In the **Processing Toolbox**, open **GRASS > Vector (v.\*)** and double-click **v.net.components**:
+
+1. **Input vector line layer (network)**: `roads_osm`.
+2. **Centers point layer (nodes)**: leave it empty.
+3. **Type of components**: **weak**.
+4. Leave the rest as it is, and click **Run**.
+
+GRASS copies the layer into its own format, does the work, and copies the result back. When it finishes, the
+dialog shows its **Log**.
+
+![The log of v.net.components. The red lines are about the point output, which stays empty when no points are given.](images/03-components-log.png){fig-alt="The Log tab of the v.net.components dialog after the run. It lists the GRASS commands, a red line ERROR: Unable to export features. No category index for layer 2, and a note that a layer was not correctly generated."}
+
+The log has errors in red: `Unable to export features. No category index for layer 2`, and a note that the point
+layer `Network_Components_Point` was not generated. Those are about the point output. It has nothing to write when
+no points are given, so you can ignore them. The line output has been added to the map:
+`Network_Components_Line`, the same roads with a field `comp`. Every road that can reach another road gets the
+same `comp` number: roads connected to each other, directly or through other roads.
+
+How many numbers are there? Run **Statistics by categories** again, on `Network_Components_Line`, with no field to
+calculate and `comp` as the category. The new table has one row per piece: **6,965 rows** (ledger L31). The
+largest piece has 870.6 km, 9% of the roads. As OpenStreetMap stores them, the roads of Sumba are not one network
+but nearly seven thousand.
+
+![The pieces of the network around Waingapu, as OpenStreetMap stores the roads. Each colour is one piece.](images/03-pieces.png){fig-alt="A map of the streets of Waingapu with each street drawn in a different colour, many of them only one block long. Streets that meet at a crossing have different colours."}
+
+The reason is in how the two programs read a line. In OpenStreetMap a road is a way, a chain of points, and
+another way can join it at any of those points, not only at its ends. QGIS draws the two and they touch. GRASS
+makes a node only where a line ends, as the 6,965 pieces show. A road that joins another in the middle of that
+road is, for GRASS, not joined at all.
+
+## 5. Cut every road at every junction
+
+Two tools do the cutting. One alone is not enough on these data, as the end of this section shows.
+
+**Split with lines.** In **Vector overlay**, double-click **Split with lines**:
+
+1. **Input layer**: `roads_osm`.
+2. **Split layer**: `roads_osm`, the same layer. Each road is cut wherever another road meets it.
+3. **Split**: click the three dots next to the box, **Save to GeoPackage…**, choose `sumba/data/sumba.gpkg`, and
+   type the layer name `roads_split`.
+4. Click **Run**.
+
+Save this one, do not leave it as a temporary layer. Each piece of a cut road keeps the `fid` of the road it came
+from, so a temporary layer has some 24,350 lines but only 12,259 different `fid` values. GRASS stumbles on that and
+reports `Wrong field type for fid` (ledger L32). A GeoPackage gives every line a new `fid`.
+
+The number of lines that **Split with lines** writes can differ by one or two from one run to the next: eight runs
+gave between 24,353 and 24,355 (ledger L32). The counts of lines below move with it. The pieces, their
+lengths and the check at the end do not.
+
+**v.clean.** In **GRASS > Vector (v.\*)**, double-click **v.clean**:
+
+1. **Layer to clean**: `roads_split`.
+2. **Input feature type**: click the three dots and tick only **line**.
+3. **Cleaning tool**: tick **break** and **rmdupl**. `break` cuts lines where they cross. `rmdupl` removes
+   lines that are the same twice, which the GRASS manual advises after `break` (ledger L37).
+4. **Threshold**: `0,0`, one value for each tool. Neither tool uses it (ledger L37).
+5. Click **Run**.
+
+![v.clean with the tools break and rmdupl on roads_split.](images/03-clean.png){fig-alt="The v.clean dialog. Layer to clean is roads_split in EPSG:9490, Input feature type is line, Cleaning tool shows break,rmdupl, and Threshold is 0,0. Below are the outputs Cleaned and Errors."}
+
+The log again has an error about a layer, this time `No category index for layer 1`, for the output `Errors`, which
+is not written. The output that matters is `Cleaned`: some 24,410 lines, with the same length as `roads_osm`
+(ledger L32).
+
+Now count the pieces again: **v.net.components** on `Cleaned`, as in section 4, and **Statistics by categories** on
+its `comp`.
+
+![v.net.components on Cleaned. The threshold of 50 is used only when a point layer is given.](images/03-components.png){fig-alt="The v.net.components dialog. Input vector line layer is Cleaned in EPSG:9490, Centers point layer is empty, Threshold for connecting centers to the network shows 50.000000, Type of components is weak. Below is the output Network_Components_Line."}
+
+The answer is **21 pieces** (ledger L32):
+
+| | Lines | Length |
+|---|---|---|
+| the largest piece | about 24,190 | 9,605.7 km, 99.5% of all |
+| the other 20 together | 222 | 50.3 km |
+
+The next largest are 17.5, 8.7 and 5.5 km. The 20 small pieces are `service` roads (121 lines), `track` (71) and
+`residential` (30).
+
+Why two tools? On these data, each alone misses some junctions. `v.clean` with `break` alone leaves 37 pieces, and
+16 of the small ones still touch the largest piece somewhere. **Split with lines** alone leaves 29 pieces, 8 of
+them touching. Both together leave 21, and none of them touches the largest piece (ledger L32). This was measured
+on the data, not reasoned out: the cause inside each tool was not traced. Section 8 checks the result with a third
+tool.
+
+## 6. Keep the piece number on every road
+
+The field `comp` is on `Network_Components_Line`, but that layer has only `fid`, `cat` and `comp`. The road fields
+(`highway`, `name`, `bridge` and the rest) are on `Cleaned`. Bring them together.
+
+Do not join them by `cat`. `v.net.components` numbers `cat` again, one number per line, so the same `cat` means
+different lines in the two layers (ledger L33). Join by shape instead: both layers have the same lines. In
+**Vector general**, double-click **Join attributes by location**:
+
+1. **Join to features in**: `Cleaned`.
+2. **Features they (geometric predicate)**: tick **equal**, and only that.
+3. **By comparing to**: `Network_Components_Line`.
+4. **Fields to add**: tick `comp`.
+5. **Join type**: **Take attributes of the first matching feature only (one-to-one)**.
+6. Click **Run**.
+
+Save `Joined layer` into `sumba.gpkg` as `roads` (EPSG:9490), and remove `Joined layer`, `Cleaned`,
+`Network_Components_Line` and the statistics tables. Open the attribute table of `roads` and filter it with
+`"comp" IS NULL`: no rows, so every road has its piece.
+
+Give `roads` a style that shows the pieces. In **Layer Properties > Symbology**, choose **Categorized**, and as the
+**Value** type the expression `if("comp" = 1, 'largest', 'other')`. The largest piece is `comp` 1 here. Check
+that in your own table: the number GRASS gives may differ. Click **Classify**, and give `other` a thick red line.
+
+![The road network of Sumba. Grey: the largest piece; red: the 20 pieces that connect to nothing else.](images/03-network.png){fig-alt="A map of Sumba with the road network in thin grey lines over the kecamatan. A few short red lines are scattered over the island, most of them far from towns. The puskesmas and hospitals are drawn as points."}
+
+## 7. Near misses
+
+A road that ends a few metres short of another is a gap the cutting cannot close. **Validate network**, under
+**Network analysis**, finds them:
+
+1. **Vector layer representing network**: `roads`.
+2. **Minimum separation between nodes and non-noded segments**: `20` metres.
+3. Tick **Only check for errors at end points**.
+4. Click **Run**.
+
+`Invalid network nodes` has some 140 short lines (137 to 139 in six runs). Each runs
+from a road end to a road within 20 m that the end is not joined to, with a text such as `Node too close to
+non-noded segment (6.10217 < 20)` (ledger L34). With 10 m there are 23 or 24; with 50 m, some 670. Zoom to a few of
+them and you will see two kinds:
+
+- **Overshoots, 90.** The road meets the other road, then runs on a few metres past it. The end is a dead end of a
+  few metres, and the junction itself is there. Nothing is missing.
+- **Gaps, the other 47 or so.** The road ends near the other road and does not meet it within 50 m. This is the
+  kind that may matter.
+
+![A gap: the road on the right ends 16 m from the road on the left and does not touch it. The blue line is what Validate network reports.](images/03-gap.png){fig-alt="A close view of two roads drawn in grey that run side by side from bottom to top. The road on the right ends at the top, a few metres from the road on the left. A short blue line joins its end to the other road."}
+
+Should these gaps be closed? `v.clean` has a tool `snap` that would move the ends onto the nearer road. This
+tutorial does not use it, for two reasons. A gap may be real: a road can stop at a river, a wall or a field. And
+snapping moves geometry for every line, not only for the ones you looked at. A test with a 5 m snap on
+`roads_split` wrote some 10,500 features to its error layer, shortened the network by 0.5 km, and joined no piece
+to another: still 21 (ledger L34). Closing every gap would not join the pieces either: only 2 of the 20 small pieces
+come within 20 m of the largest, at 5.5 and 18.0 m (ledger L34). In Chapter 9, where travel also goes on foot,
+such gaps can be crossed.
+
+There is one more distance to know. A puskesmas is not on a road: it is a point some metres away. In **Vector
+analysis**, **Join attributes by nearest** with `puskesmas` as input and `roads` as the second layer, and one
+neighbour, adds a field `distance`. The median is 68 m. 34 of the 60 puskesmas are more than 50 m from a road, and
+8 more than 500 m, up to 2.8 km. Every kecamatan-centre point from Chapter 2 is more than 50 m from a road, while
+only 1 of the 20 points mapped in OpenStreetMap is. The 11 hospitals are all within 71 m (ledger L35). Every
+facility's nearest road is in the largest piece. Remember the 50 m: it is the default threshold for connecting
+points to the network in the GRASS network tools, `v.net.distance` among them (ledger L35). Chapter 7 comes back to
+it.
+
+## 8. Check: one service area over the whole island
+
+GRASS says the largest piece has 9,605.7 km of road. Check that with a tool that builds its own network:
+**Service area (from point)**, under **Network analysis**. It is native QGIS, not GRASS, and it joins two lines
+wherever they share a point, ends or not: run on the uncut `roads_osm`, it reaches 9,605.9 km, 0.2 km more, and
+`roads_osm` is 0.2 km longer than `roads` in all (ledger L36). From one start, it returns every road that can be
+reached within a cost. Give it a cost larger than the island, and it returns the whole piece that the start lies on.
+
+1. **Vector layer representing network**: `roads`.
+2. **Path type to calculate**: **Shortest**.
+3. **Start point**: click the button next to the box that picks a point on the map, and click at RS Umum Daerah
+   Waingapu, the hospital in Waingapu. Or type `856429.27,8929719.70 [EPSG:9490]`.
+4. **Travel cost**: `1000000`, that is 1,000 km.
+5. Click **Run**.
+
+The output `Service area (lines)` is one feature, but it holds every road segment twice, so its length is
+19,211.5 km (ledger L36). Run **Dissolve** (**Vector geometry**) on it, with no field, to merge the two copies.
+Then select `Dissolved`, open the field calculator, and type `round($length / 1000, 1)`. The preview shows the
+length.
+
+![The field calculator on Dissolved: the service area over the whole island has 9,605.7 km of road.](images/03-check.png){fig-alt="The field calculator open on the layer Dissolved, with the expression round($length / 1000, 1) and the preview 9605.7."}
+
+**9,605.7 km**, the same as the largest piece that GRASS found (ledger L36). Two tools that build a network in
+different ways agree to the last decimal shown. If your service area is longer than your largest piece, some
+junctions were not cut. If it is shorter, the start point is not on the largest piece. Click **Cancel**.
+
+## Checkpoint
+
+You are ready for Chapter 4 when all of these are true:
+
+1. `sumba.gpkg` holds `roads_osm` (12,259 ways), `roads_split` (some 24,350 lines) and `roads` (some 24,410
+   lines), all in EPSG:9490.
+2. `roads` has the field `comp`, and no row has it empty.
+3. **Statistics by categories** on `roads` by `comp` gives 21 rows. The largest piece has 9,605.7 km.
+4. The service area from RS Umum Daerah Waingapu, dissolved, has the same length as the largest piece: 9,605.7 km.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The log of `v.net.components` or `v.clean` shows a red `No category index` | the point output or the error output has nothing to write | nothing: the main output is fine |
+| The log of `v.clean` shows `Wrong field type for fid` | the split layer was left temporary | save **Split with lines** into `sumba.gpkg`, then run `v.clean` on that |
+| 37 pieces instead of 21 | **Split with lines** was skipped | run it first, then `v.clean` on its result |
+| The service area is much shorter than 9,605.7 km | the cost is too small, or the start point is on a small piece | cost `1000000`; start at the hospital |
+| The service area is twice as long as the largest piece | **Dissolve** was skipped | dissolve it, then measure |
+
+## What comes next
+
+The roads are now one network, with 50 km of pieces that connect to nothing marked as such. Chapter 4 adds the
+other layers that travel depends on: where people live, how steep the ground is, and where roads cross rivers
+without a bridge.

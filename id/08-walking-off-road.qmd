@@ -1,0 +1,276 @@
+---
+title: "Bab 8: Berjalan kaki di luar jalan"
+glance:
+  build: "`slope.tif`, `walk_speed.tif`, `friction_walk.tif` dan `walk_puskesmas.tif` di `sumba/data`: waktu berjalan kaki dari setiap sel di pulau ini ke puskesmas terdekat"
+  needs: "proyek `sumba.qgz` dari Bab 7, dengan `dem_9490.tif` dan `landcover_9490.tif` dari Bab 4"
+  time: "sekitar 60 menit"
+  level: "menengah; Bab 1 sampai 7 sudah selesai"
+translated-from: d1542a053354
+---
+
+# Bab 8: Berjalan kaki di luar jalan
+
+Bab 6 dan 7 menghitung waktu perjalanan dari titik desa bertemu jalan. Berjalan kaki ke jalan tidak dihitung,
+padahal median titik desa berjarak 192 m dari jalan, dan 47 titik lebih dari 1 km (ledger L59). Bab ini menghitung
+waktu berjalan kaki secara tersendiri: waktu untuk melintasi setiap sel 100 m di pulau ini, dari kemiringan lereng
+dan tutupan lahannya, lalu dari situ waktu berjalan kaki dari setiap sel ke puskesmas terdekat. Bab 9 memasukkan
+kembali jalan.
+
+Dua tool GRASS menjumlahkan waktu di atas raster. **r.cost** menerima biaya untuk setiap sel dan memperlakukan semua
+arah dengan sama. **r.walk** memperhitungkan bahwa mendaki lereng lebih lambat daripada menuruninya. Keduanya juga
+meminta biaya dalam satuan yang berbeda, dan tertukarnya satuan itu adalah kesalahan yang paling umum dengan tool ini:
+bagian 4 menunjukkan akibatnya.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- mengubah kemiringan lereng menjadi kecepatan berjalan kaki dengan fungsi pendakian Tobler (Tobler's hiking
+  function) di **Raster calculator**, dan menjauhkan pejalan kaki dari air;
+- menulis friksi dalam satuan yang diminta **r.cost**, yaitu detik per sel, dan menjelaskan apa yang terjadi bila
+  memakai detik per meter;
+- menemukan waktu berjalan kaki dari setiap sel ke puskesmas terdekat dengan **r.cost**, dan membacanya di setiap
+  desa;
+- menjelaskan fungsi knight's move (langkah kuda), dan mengukurnya pada raster datar;
+- berjalan mendaki dan menuruni bukit dengan **r.walk**, dan membalik arahnya;
+- memeriksa **r.cost** dengan skrip Python pendek yang menjumlahkan langkah-langkah yang sama.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 7 dan buka `sumba/sumba.qgz`. Anda memerlukan `dem_9490.tif` dan
+`landcover_9490.tif` di `sumba/data` dari Bab 4, serta `puskesmas` dan `desa_points`.
+
+## 1. Seberapa cepat orang berjalan kaki di lereng
+
+Tobler (1993) memberikan "fungsi pendakian" (hiking function) untuk berjalan kaki di jalan setapak di medan berbukit,
+yang diestimasi dari data Imhof (1950) (ledger L73):
+
+```
+W = 6 exp(-3.5 * abs(S + 0.05))
+```
+
+`W` adalah kecepatan dalam km/jam dan `S` adalah kemiringan sebagai perbandingan kenaikan terhadap jarak datar, yaitu
+tangen sudut kemiringan. Di tanah datar fungsi ini memberi 5,04 km/jam; kecepatan tertinggi, 6 km/jam, dicapai saat
+jalannya sedikit menurun (`S` = -0,05; 2,9 derajat). Untuk berjalan kaki di luar jalan setapak, Tobler mengalikan
+kecepatannya dengan 0,6. Di luar jalan setapak, di tanah datar, hasilnya 3,02 km/jam.
+
+| Kemiringan | Mendaki, km/jam | Menurun, km/jam | Mendaki di luar jalan setapak, km/jam |
+|---|---|---|---|
+| 0 derajat | 5,04 | 5,04 | 3,02 |
+| 5 derajat | 3,71 | 5,26 | 2,22 |
+| 10 derajat | 2,72 | 3,86 | 1,63 |
+| 20 derajat | 1,41 | 2,00 | 0,85 |
+| 30 derajat | 0,67 | 0,95 | 0,40 |
+
+Tabel ini dihitung dari rumusnya (ledger L74). Pada setiap kemiringan, mendaki lebih lambat daripada menurun.
+**r.cost** memberi satu sel satu biaya dari arah mana pun sel itu dilintasi, jadi bab ini memakai kecepatan mendaki,
+yang lebih lambat. Bagian 6 mengukur dampak pilihan itu.
+
+**Processing Toolbox > Raster terrain analysis > Slope**: **Elevation layer** `dem_9490`, **Z factor** 1, disimpan
+sebagai `sumba/data/slope.tif`. Kemiringannya dalam derajat. Di daratan, mediannya 5,8 derajat, sembilan dari sepuluh
+sel di bawah 16 derajat, dan yang paling curam 47,4 derajat (ledger L74). Sel-sel di sepanjang tepi raster tidak
+memiliki nilai kemiringan: Slope memerlukan sel tetangga di setiap sisi. Sel-sel itu adalah laut.
+
+## 2. Kecepatan dan friksi untuk setiap sel
+
+**Processing Toolbox > Raster analysis > Raster calculator**, dengan `slope` dan `landcover_9490` sebagai layer
+referensi, dan ekspresi ini:
+
+```
+0.6 * 6 * 2.718281828459045 ^ (-3.5 * abs(tan("slope@1" * 3.141592653589793 / 180) + 0.05))
+  / ("landcover_9490@1" != 80)
+```
+
+Simpan sebagai `sumba/data/walk_speed.tif`. Tiga bagian ekspresi ini ditulis demikian karena Raster calculator:
+
+- Raster calculator tidak memiliki `exp()`, jadi e pangkat x ditulis `2.718281828459045 ^ x`.
+- `tan()`-nya menerima radian, jadi kemiringan dalam derajat dikalikan dengan pi / 180.
+- `("landcover_9490@1" != 80)` bernilai 1 di daratan dan 0 di air, kelas 80 WorldCover (Bab 4). Pembagian dengan 0
+  menghasilkan no data, dan **r.cost** tidak melintasi sel no data. Jadi orang tidak berjalan kaki menyeberangi laut,
+  ataupun danau.
+
+![Raster calculator dengan fungsi Tobler, di luar jalan setapak, dan air sebagai no data.](images/08-calc.png){fig-alt="Dialog Raster calculator dengan ekspresi fungsi Tobler yang dikalikan 0.6 dan dibagi dengan landcover_9490 tidak sama dengan 80, serta slope dan landcover_9490 sebagai layer referensi."}
+
+![Kecepatan berjalan kaki di luar jalan setapak, dari 3,02 km/jam di tanah datar (terang) sampai di bawah 1 km/jam di lereng paling curam (gelap).](images/08-speed.png){fig-alt="Peta Sumba yang diwarnai menurut kecepatan berjalan kaki: terang di dataran pantai yang datar dan di plato, merah tua di sepanjang lembah dan tebing yang curam, dan kosong di laut."}
+
+Kecepatannya berkisar dari 0,07 sampai 3,02 km/jam, dengan median 2,12 (ledger L74). Di sini tutupan lahan tidak
+berperan selain menjauhkan orang dari air: tutupan pohon dan padang rumput, 98% pulau ini (ledger L44), dilalui
+dengan kecepatan yang sama. Bab 11 mencoba pilihan lain.
+
+**r.cost** tidak meminta kecepatan. Tool ini meminta friksi: biaya untuk melintasi satu sel. Satu sel berukuran
+100 m, dan pada `v` km/jam melintasinya memerlukan 100 / (v / 3,6) = 360 / v detik. Raster calculator lagi, dengan
+`walk_speed` sebagai layer referensi:
+
+```
+360 / "walk_speed@1"
+```
+
+Simpan sebagai `sumba/data/friction_walk.tif`: dari 119 detik per sel di tanah datar sampai 5.352 di lereng paling
+curam, dengan median 170 (ledger L77).
+
+## 3. Waktu berjalan kaki ke puskesmas terdekat
+
+**Processing Toolbox > GRASS > Raster (r.\*) > r.cost**:
+
+| Parameter | Nilai |
+|---|---|
+| Unit cost layer | `friction_walk` |
+| Start points | `puskesmas` |
+| Use the 'Knight's move'; slower, but more accurate | dicentang |
+| Keep null values in output raster layer | dicentang |
+| Cumulative cost | `sumba/data/walk_puskesmas.tif` |
+
+![Dialog r.cost, dengan friction_walk sebagai layer biaya, puskesmas sebagai titik awal, dan knight's move dicentang.](images/08-rcost.png){fig-alt="Dialog r.cost dengan friction_walk sebagai unit cost layer, knight's move dan keep null values dicentang, dan puskesmas sebagai start points."}
+
+Jalankan. Setiap sel `walk_puskesmas` berisi total biaya terendah dari puskesmas mana pun: dalam detik, karena
+friksinya dalam detik per sel. **r.cost** menyusunnya selangkah demi selangkah (ledger L75). Langkah ke sel di
+sebelahnya bernilai rata-rata kedua sel; langkah ke sel diagonal, rata-rata itu dikali akar 2; knight's move, dua sel
+ke depan dan satu sel ke samping, rata-rata keempat sel yang disentuhnya dikali akar 5. Langkah dihitung dalam sel,
+bukan meter. Itulah sebabnya friksi harus per sel.
+
+![Waktu berjalan kaki ke puskesmas terdekat (segitiga), di luar jalan setapak.](images/08-walk.png){fig-alt="Peta Sumba yang diwarnai menurut waktu berjalan kaki: cincin pucat di bawah 30 menit di sekeliling setiap segitiga merah, lalu pita yang lebih lebar untuk 30 sampai 60 dan 60 sampai 120 menit, dan biru tua, lebih dari 4 jam, di ruang luas antara puskesmas di bagian timur dan tengah."}
+
+Untuk membaca waktu di setiap desa, **Processing Toolbox > Raster analysis > Sample raster values**: **Input layer**
+`desa_points`, **Raster layer** `walk_puskesmas`. Field barunya berisi detik; bagi dengan 60 di kalkulator field.
+
+| Berjalan kaki ke puskesmas terdekat, di luar jalan setapak | Desa | Penduduk |
+|---|---|---|
+| lebih dari 60 menit | 365 | 586.776 (71,1%) |
+| lebih dari 120 menit | 223 | 333.855 (40,5%) |
+| lebih dari 240 menit | 58 | 63.697 (7,7%) |
+
+Median desa berjarak 114,6 menit berjalan kaki, dan Konda Maloba 489,5 menit, lebih dari 8 jam (ledger L77).
+Praisalura tidak memiliki waktu: titiknya berada di pulau kecil di lepas pantai (Bab 5), dan laut di sekitarnya
+no data. Setiap titik puskesmas berada di sel yang memiliki friksi, jadi semuanya menjadi titik awal.
+
+Ini adalah waktu untuk berjalan kaki di setiap meter perjalanan, di luar jalan setapak, tanpa jalan. Tidak ada orang di
+Sumba yang berjalan kaki 8 jam ke puskesmas dengan melewati jalan begitu saja. Angka-angka ini menunjukkan seberapa
+berjauhan puskesmas bila ditempuh dengan berjalan kaki; Bab 9 menambahkan jalan.
+
+## 4. Detik per meter atau per sel
+
+Bagaimana jika friksinya adalah waktu untuk melintasi satu meter, 3,6 / v? Buat dengan Raster calculator,
+`3.6 / "walk_speed@1"`, lalu jalankan **r.cost** dengannya. Setiap waktu menjadi tepat 100 kali terlalu kecil: median
+desa berjarak 1,1 menit dari puskesmas, dan tidak ada yang lebih dari 5 menit (ledger L78). Tidak ada peringatan apa
+pun. Tool ini menghitung langkah dalam sel, dan satu sel berukuran 100 m.
+
+Aturannya: **r.cost** meminta biaya per sel, dan ukuran sel adalah bagian dari friksi. **r.walk** (bagian 6) meminta
+detik tambahan per meter, dan menghitung sendiri langkah dalam meter. Sebelum menjalankan salah satunya, sebutkan
+satuan friksinya dengan lantang.
+
+## 5. Delapan atau enam belas tetangga
+
+Tanpa knight's move, **r.cost** hanya bergerak ke delapan sel di sekitarnya: sepanjang baris, kolom, atau diagonal.
+Perjalanan ke arah lain berzig-zag, sehingga terlalu panjang. Dengan knight's move, tool ini juga dapat melompat dua
+sel ke depan dan satu sel ke samping, total 16 arah. Jalankan lagi **r.cost** pada `friction_walk` tanpa knight's
+move: median desa menjadi 2,5 menit lebih jauh dari puskesmasnya, dan Konda Maloba 14,5 menit lebih jauh
+(ledger L78). Bagian 7 mengukur galat itu sendiri, di tanah datar.
+
+## 6. Mendaki tidak sama dengan menurun: r.walk
+
+**r.walk** bekerja langsung pada ketinggian. Waktu untuk setiap langkah adalah (ledger L76):
+
+```
+T = a * dS + b * dH_uphill + c * dH_moderate_downhill + d * dH_steep_downhill
+```
+
+`dS` adalah langkah dalam meter dan `dH` adalah perubahan ketinggian. Nilai bawaannya, dari Langmuir (1984)
+sebagaimana diberikan manualnya, adalah a = 0,72 detik per meter (5 km/jam di tanah datar), b = 6,0 detik untuk
+setiap meter pendakian, c = 1,9998 detik yang dihemat untuk setiap meter turun di lereng sedang, dan d = -1,9998,
+biaya untuk setiap meter turun di lereng yang lebih curam dari 12 derajat. Friksinya pun berbeda lagi: detik
+tambahan per meter, 0 atau lebih, yang ditambahkan pada waktu itu.
+
+Untuk membandingkannya dengan **r.cost**, keduanya memerlukan pejalan kaki yang sama. Nilai bawaan **r.walk** adalah
+untuk berjalan kaki di jalan setapak, jadi berikan kepada **r.cost** fungsi Tobler tanpa faktor 0,6:
+
+1. Raster calculator: `360 / (6 * 2.718281828459045 ^ (-3.5 * abs(tan("slope@1" * 3.141592653589793 / 180) + 0.05))) / ("landcover_9490@1" != 80)`,
+   disimpan sebagai `friction_path.tif`; lalu **r.cost** dengannya seperti di bagian 3.
+2. Raster calculator: `0 / ("landcover_9490@1" != 80)`, disimpan sebagai `friction_zero.tif`: tanpa waktu tambahan
+   di daratan, no data di air.
+3. **GRASS > Raster (r.\*) > r.walk.points**: **Name of input elevation raster map** `dem_9490`, **Name of input
+   raster map containing friction costs** `friction_zero`, **Start points** `puskesmas`; di **Advanced Parameters**,
+   centang knight's move.
+
+Ada jebakan dalam arahnya. **r.walk** menjumlahkan waktu dengan bergerak keluar dari titik awal (ledger L76): di
+sini, berjalan kaki dari puskesmas ke setiap sel. Desa yang lebih tinggi daripada puskesmasnya berjalan turun ke
+sana, tetapi **r.walk** menghitung waktu pendakiannya. Untuk menghitung waktu perjalanan ke puskesmas, balikkan
+daratannya: Raster calculator `-1 * "dem_9490@1"`, disimpan sebagai `dem_negative.tif`, lalu jalankan
+**r.walk.points** dengannya. Setiap pendakian menjadi turunan dan setiap turunan menjadi pendakian, sehingga biaya
+setiap langkah sama dengan biayanya ke arah sebaliknya. Pada lereng uji 10%, sel 1 km di atas titik awal memerlukan
+1.320 detik dari titik awal dan 520 detik menuju titik awal, persis sesuai rumusnya (ledger L79).
+
+| Berjalan kaki di jalan setapak, ke puskesmas terdekat | Median, menit | Desa lebih dari 60 menit | Desa lebih dari 120 menit |
+|---|---|---|---|
+| **r.cost**, Tobler mendaki | 68,7 | 257 | 89 |
+| **r.walk**, dari puskesmas | 59,4 | 232 | 56 |
+| **r.walk**, ke puskesmas | 57,3 | 218 | 58 |
+
+**r.walk** ke puskesmas 7,7 menit lebih singkat daripada **r.cost** untuk median desa: kecepatan mendaki Tobler di
+setiap lereng adalah pilihan lambat dari bagian 1 (ledger L79). Arah paling berpengaruh bagi masing-masing desa:
+ke puskesmas, bukan dari puskesmas, Praing Kareha 76 menit lebih dekat dan Ngadu Bolu 49 menit lebih jauh. Untuk
+184 desa, kedua arah berbeda lebih dari 10 menit.
+
+Lalu mengapa tidak memakai **r.walk** untuk semuanya? Friksinya hanya bisa menambah waktu. Jalan yang dilalui truk
+dengan kecepatan 40 km/jam lebih cepat daripada berjalan kaki, dan **r.walk** tidak bisa membuat sel lebih cepat
+daripada waktu berjalan kakinya. Bab 9 memasukkan jalan ke dalam friksi **r.cost**, dalam detik per sel, dan
+mempertahankan waktu berjalan kaki dari bab ini untuk sel-sel di antaranya.
+
+## 7. Pemeriksaan: tanah datar, dan r.cost secara manual
+
+**Di tanah datar, waktu adalah jarak / kecepatan.** **Processing Toolbox > Raster creation > Create constant raster
+layer**: **Desired extent** sama dengan `dem_9490`, **Target CRS** EPSG:9490, **Pixel size** 100, **Constant value**
+72. Waktu 72 detik per sel sama dengan 5 km/jam. Jalankan **r.cost** pada raster itu dengan **Coordinates of starting
+point(s)** `868484.35,8887750.75` (Puskesmas Kananggar), sekali tanpa dan sekali dengan knight's move. Dengan tool
+**Identify Features**, baca kedua output di titik-titik di bawah ini, masing-masing sekitar 10 km dari titik awal:
+
+| Titik (EPSG:9490) | Arah | Waktu sebenarnya, menit | 8 tetangga | 16 tetangga |
+|---|---|---|---|---|
+| 878484, 8887751 | timur, 10 km | 120,00 | 120,00 | 120,00 |
+| 878484, 8897751 | timur laut | 169,71 | 169,71 | 169,71 |
+| 878484, 8892751 | dua ke samping, satu ke atas | 134,16 | 144,85 | 134,16 |
+| 878484, 8891851 | 100 ke samping, 41 ke atas | 129,69 | 140,38 | 131,61 |
+
+Sepanjang baris, kolom, atau diagonal, **r.cost** tepat. Di antara arah-arah itu hasilnya terlalu panjang: pada
+setiap sel 2 sampai 30 km dari titik awal, hingga 8,24% dengan 8 tetangga dan hingga 2,75% dengan 16 (ledger L80).
+
+![r.cost pada raster datar dari Kananggar, 8 tetangga: cincin 30 menitnya berbentuk segi delapan.](images/08-flat8.png){fig-alt="Cincin abu-abu dan putih, masing-masing 30 menit, di sekeliling sebuah titik, berbentuk segi delapan dengan sisi lurus."}
+
+![Sama, dengan knight's move, 16 tetangga: cincinnya mendekati lingkaran.](images/08-flat16.png){fig-alt="Cincin abu-abu dan putih, masing-masing 30 menit, di sekeliling sebuah titik, berbentuk segi enam belas yang mendekati lingkaran."}
+
+**r.cost secara manual.** `qgis/rcost_by_hand.py` di repositori menjumlahkan langkah-langkah yang sama dengan
+**r.cost**, dengan numpy dan scipy, yang ikut terpasang bersama QGIS. Untuk menjalankannya:
+
+1. **Raster > Extraction > Clip raster by extent**: `friction_walk`, extent `853484.35,883484.35,8872750.75,8902750.75`
+   (30 km di sekitar Kananggar), disimpan sebagai `friction_clip.tif`.
+2. **r.cost** pada `friction_clip` dari koordinat Kananggar, dengan knight's move, disimpan sebagai `walk_clip.tif`.
+3. **Plugins > Python Console**, **Show Editor**, buka `rcost_by_hand.py`, isi `FRICTION` dan `RCOST` di bagian
+   bawah dengan path lengkap kedua file itu, lalu klik **Run Script**.
+
+Skrip ini mencetak jumlah sel yang dibandingkan, selisih terbesar antara waktunya dan waktu **r.cost**, dan waktu
+terbesar. Untuk semua 90.597 sel hasil clip, selisihnya 0,0000 detik (ledger L80). Skripnya sekitar 40 baris:
+bacalah untuk melihat setiap langkah bagian 3 dalam bentuk kode.
+
+## Checkpoint
+
+Anda siap untuk Bab 9 bila semua ini terpenuhi:
+
+1. `sumba/data` berisi `slope.tif`, `walk_speed.tif` (0,07 sampai 3,02 km/jam) dan `friction_walk.tif` (119 sampai
+   5.352 detik per sel), dengan no data di air.
+2. `walk_puskesmas.tif` memberi median desa 114,6 menit berjalan kaki, dan Praisalura no data.
+3. Anda dapat menjelaskan mengapa friksi 3,6 / v membuat setiap waktu 100 kali terlalu kecil.
+4. Pada raster datar, waktu 8 tetangga Anda untuk dua ke samping dan satu ke atas adalah 144,85 menit, dan 134,16
+   dengan knight's move.
+5. `rcost_by_hand.py` dan **r.cost** memberi hasil yang sama pada raster hasil clip.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Raster calculator menampilkan "Error parsing formula" | `exp()` atau `pi()`, yang tidak dimilikinya | tulis `2.718281828459045 ^` dan `3.141592653589793` |
+| Kecepatan mendekati 6 di semua sel, atau janggal di lereng curam | `tan()` diberi derajat | kalikan kemiringan dengan 3.141592653589793 / 180 |
+| Setiap waktu berjalan kaki hanya satu atau dua menit | friksinya dalam detik per meter | pakai detik per sel: `360 / "walk_speed@1"` |
+| Jalur berjalan kaki menyeberangi laut | air tidak dijadikan no data | bagi dengan `("landcover_9490@1" != 80)` |
+| Log GRASS menampilkan `ERROR 6: ... SetColorTable() only supported for Byte or UInt16 bands` | GRASS mencoba menulis tabel warna ke GeoTIFF bertipe desimal | abaikan: rasternya tetap ditulis |
+| Waktunya sedikit berbeda dari tabel di sini | extent atau ukuran sel yang berbeda | pakai grid 100 m dari Bab 4 untuk setiap raster |
+
+## Selanjutnya
+
+Dengan berjalan kaki saja, sebagian besar Sumba berjarak lebih dari satu jam dari puskesmas. Bab 9 memasukkan jalan
+ke dalam friksi, sehingga sel di jalan dilintasi dengan kecepatan jalan itu, lalu menghitung lagi waktu tempuh untuk
+seluruh pulau, pada musim kemarau dan pada musim hujan.

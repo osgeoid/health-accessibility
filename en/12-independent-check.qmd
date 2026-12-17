@@ -1,0 +1,314 @@
+---
+title: "Chapter 12: Checking against an independent source"
+glance:
+  build: "`diff_weiss`: our time to the nearest facility minus the motorized map of Weiss and others (2020), on the population grid; `weiss_facilities`, their 147 facility cells as points; `friction_1km` and a run that gives their map back; `kecamatan_weiss`, the difference by kecamatan before and after"
+  needs: "the project `sumba.qgz` of Chapter 10, with `time_puskesmas.tif`, `time_hospital.tif` and `friction_dry.tif` (Chapter 9), `friction_path.tif` (Chapter 8), and `weiss2020_motorized.tif` and `weiss2020_walking.tif` (in `sumba/data` since Chapter 1)"
+  time: "about 90 minutes"
+  level: "intermediate; Chapters 1 to 11 done"
+---
+
+# Chapter 12: Checking against an independent source
+
+Every check so far has held this tutorial's chain against itself: a route against a hand calculation, **r.cost**
+against a script, desa totals against kabupaten totals. Those checks catch a slip, but not a choice that is wrong the
+same way everywhere. For that you need a result that someone else made, from their own data, by their own method.
+
+Weiss and others (2020) published maps of the travel time to the nearest hospital or clinic for the whole world, one
+for travel by motor vehicle and one on foot. On Sumba, their motorized map gives a mean trip half as long as ours.
+This chapter puts the two maps side by side, maps where they differ, and changes our model one input at a time until
+it gives their map back. What has to change says why they differ.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- read what a published raster holds (units, cell size, no data) and put it on the grid of your own result;
+- map a difference raster with classes on both sides of zero, and weight it by people;
+- turn the cells of one value into points with **Raster pixels to points**, and compare two sets of points with
+  **Sample raster values** and **Join attributes by nearest**;
+- resample a friction to larger cells with **Warp (reproject)**, and say why **Minimum** and **Average** give
+  different answers;
+- explain a difference between two models by changing one input at a time.
+
+**Before running** this chapter, finish Chapter 10 (Chapter 11 adds nothing that this chapter needs) and open
+`sumba/sumba.qgz`. You need in `sumba/data` the files `time_puskesmas.tif`, `time_hospital.tif` and
+`friction_dry.tif` (Chapter 9), `friction_path.tif` (Chapter 8, section 6), and `weiss2020_motorized.tif` and
+`weiss2020_walking.tif`; in `sumba.gpkg` the layers `puskesmas`, `hospitals` and `kecamatan`; and the layer
+`sumba_population_2025` (Chapter 4).
+
+## 1. The published map
+
+Add `weiss2020_motorized.tif` and `weiss2020_walking.tif` from `sumba/data` and open **Layer Properties >
+Information** for each. Both have 240 by 144 cells of 0.0083333333 degrees (30 arc seconds, about 920 m on Sumba) in
+EPSG:4326, no data -9999, and values in minutes (ledger L14, L104). The motorized map runs from 0 to 297.7 minutes on
+this piece of the world, the walking map from 0 to 782.
+
+What the maps are, from the Methods of the article (ledger L103):
+
+- **Facilities**: hospitals and clinics from OpenStreetMap (through healthsites.io) and from Google Maps, extracted in
+  mid-2019. Points in the same cell of about 1 km were merged, so that the cell became one source of care.
+- **Friction**: a surface of about 1 km cells built from roads, railways, water, land cover, elevation, slope and
+  national borders. The roads are from OpenStreetMap (October 2019) and Google; the road speeds are the median speed
+  limit of each road type in each country, the table that Chapter 6 used (ledger L55).
+- **Time**: Dijkstra's least-cost path, as `cumulativeCost()` in Google Earth Engine and `accCost()` in the R package
+  gdistance: the same idea as **r.cost**. Ocean cells are masked and set to -9999.
+- **Two maps**: the motorized one moves at the motorized speed of each road; the walking-only one walks every road at
+  5 km/h.
+- **Not in them**: seasons. The authors say the maps do not account for daily or seasonal changes in travel time.
+
+Their article also reports a validation of the method against travel times from the Google Maps API: on average
+within 15.8 minutes (ledger L103). That is a check of their method elsewhere, not on Sumba; this chapter makes its own.
+
+Two differences show before any calculation. Their cell is about nine times as wide as ours. And their facility list
+is not ours: we count the 60 puskesmas and 11 hospitals of Kemenkes, they count every hospital and clinic in their
+sources.
+
+## 2. The same people, the same grid
+
+Our map first, in the same terms as theirs: the time to the nearest facility of either kind.
+
+1. **Raster calculator**: `min("time_puskesmas@1", "time_hospital@1") / 60`, saved as `sumba/data/time_nearest.tif`.
+   Minutes, on the 100 m grid of Chapter 9.
+2. **Warp (reproject)** of `time_nearest` onto the population grid, as in Chapter 10: **Target CRS** EPSG:4326,
+   **Nearest Neighbour**, resolution `0.00083333333`, extent of `sumba_population_2025`. Saved as
+   `time_nearest_4326.tif`.
+3. The same **Warp** for `weiss2020_motorized`, saved as `weiss2020_motorized_4326.tif`.
+
+Their cell is exactly ten population cells across, and both grids start at 118.9 E, 9.2 S. So each population cell
+takes the value of the Weiss cell around its centre: all 3,457,440 of them do (ledger L104). Nothing is averaged and
+nothing is lost.
+
+Then weigh both by people, as Chapter 10 did for the puskesmas (ledger L96):
+
+| | Ours: 60 puskesmas and 11 hospitals | Weiss et al. 2020, motorized |
+|---|---|---|
+| Mean trip, weighted by people | 10.82 minutes | 5.84 minutes |
+| Median of the cells where people live | 12.8 | 5.7 |
+| People more than 60 minutes away | 5,471 (0.66%) | 145 (0.02%) |
+| People more than 120 minutes away | 686 (0.08%) | 17 |
+| People in cells with no value | 933 | 30,949 |
+
+The last row needs a look before anything else (ledger L105). Their map has no value for 30,949 of the people on the
+WorldPop grid, and 30,168 of them are in Weiss cells joined to the open sea around the island: along the coast their
+map stops sooner than WorldPop and our friction do. These are not empty places: most are in Umalulu (8,786 people),
+Kota Waingapu (5,508) and Pandawai (4,556). Compare the two maps only where both have a value, which is 794,325
+people. There, our mean is 10.78 minutes and theirs 5.84.
+
+## 3. The difference, mapped
+
+1. **Raster calculator**, **Output CRS** left empty, as in Chapter 10 (ledger L91):
+   `"time_nearest_4326@1" - "weiss2020_motorized_4326@1"`, saved as `diff_weiss.tif`. Above zero, our trip is longer.
+2. **Symbology > Singleband pseudocolor**, **Interpolation** `Discrete`. With **Discrete**, each value in the list is
+   the top of its class. Enter five classes with the green plus:
+
+| Value | Colour | Label |
+|---|---|---|
+| -30 | dark blue | ours shorter by more than 30 min |
+| -10 | light blue | shorter by 10 to 30 |
+| 10 | white or light grey | within 10 minutes |
+| 30 | light red | longer by 10 to 30 |
+| 100000 | dark red | longer by more than 30 |
+
+![Our time to the nearest facility minus the motorized map of Weiss and others (2020), dry season, on the population grid. Red: our trip is longer.](images/12-diff.png){fig-alt="Map of Sumba with the four kabupaten outlined. Large dark red areas, where our time is longer by more than 30 minutes, cover much of the interior of Sumba Timur and parts of Sumba Tengah and the north of Sumba Barat Daya. White bands, within 10 minutes, follow the roads across the island and cover most of the west. Small blue patches, where our time is shorter, lie in the south of Sumba Timur and along some valleys in the east."}
+
+The map shows every cell with a value, whether people live in it or not. Weighted by people (ledger L106):
+
+| Difference | People | Share |
+|---|---|---|
+| ours shorter by more than 30 minutes | 2 | 0.0% |
+| shorter by 10 to 30 | 17,163 | 2.2% |
+| within 10 minutes | 647,971 | 81.6% |
+| longer by 10 to 30 | 112,357 | 14.1% |
+| longer by more than 30 | 16,831 | 2.1% |
+
+For four people in five the two maps agree within 10 minutes. Where they disagree, ours is nearly always the longer.
+The mean difference takes two rasters and two sums. **Raster calculator**:
+`"sumba_population_2025@1" * "diff_weiss@1"` saved as `people_diff.tif`, and
+`"sumba_population_2025@1" * ("diff_weiss@1" = "diff_weiss@1")` saved as `people_with_diff.tif`. A value is always
+equal to itself, so the second raster holds the people wherever `diff_weiss` has a value. **Raster layer statistics**
+gives the **Sum** of each: 3,925,234.4 and 794,324.9, a mean difference of 4.94 minutes (ledger L106).
+
+## 4. Their facilities
+
+A cell of 0 minutes is where a trip costs nothing: a cell the least-cost path starts from, which in their method is a
+cell with one or more facilities in it (ledger L103). Both maps have 147 such cells on Sumba, the same cells in each
+(ledger L104). Make them into points:
+
+1. **Raster calculator**: `1 / ("weiss2020_motorized@1" = 0)` with **Reference layer(s)** `weiss2020_motorized` and
+   **Output CRS** EPSG:4326, saved as `weiss_facility_cells.tif`. The test gives 1 or 0, and 1 / 0 has no value: the
+   trick of Chapter 8 that keeps only the cells you want.
+2. **Processing Toolbox > Vector creation > Raster pixels to points**, **Raster layer** `weiss_facility_cells`,
+   **Field name** `VALUE`. It makes one point at the centre of every cell with a value: 147 points, all inside the
+   kabupaten. Save them into `sumba.gpkg` as `weiss_facilities`, in EPSG:9490.
+
+Now our 71 in one layer. **Vector general > Merge vector layers**, **Input layers** `puskesmas` and `hospitals`,
+**Destination CRS** EPSG:9490, and leave the output temporary. Rename it `facilities`. It has a field `layer` that
+says which layer each point came from. To keep it in `sumba.gpkg`, drop the field `fid` first (**Drop field(s)**),
+as in Chapter 9: both layers number their features from 1, and the GeoPackage refuses the second feature 1 (ledger
+L107).
+
+Two tools compare the lists:
+
+- **Raster analysis > Sample raster values**, **Input layer** `facilities`, **Raster layer** `weiss2020_motorized`,
+  **Output column prefix** `weiss_`. 26 of our 71 lie in a cell of 0 minutes: 20 of the 60 puskesmas and 6 of the
+  11 hospitals. Three are NULL, in coastal cells their map leaves empty: Puskesmas Melolo, Puskesmas Waingapu and
+  RSIA Mitra Ananda. For the other 42, their map gives a median 7.4 minutes to reach the nearest facility from our
+  facility, at most 31.5 (ledger L107).
+- **Vector general > Join attributes by nearest**, **Input layer** `weiss_facilities`, **Input layer 2**
+  `facilities`, **Maximum nearest neighbors** `1`. The new field `distance` is in metres. Half of their cells lie more
+  than 2,756 m from any of ours; 24 lie within 500 m, 86 more than 2 km away and 37 more than 5 km. The other way
+  round, from `facilities` to `weiss_facilities`, half of ours lie within 1,315 m of one of theirs and 27 more than
+  2 km away. The farthest are Puskesmas Tanaraing in Rindi (14.5 km) and Lailunggi in Pinu Pahar (14.2 km); both
+  points came from a place name in Chapter 2 (ledger L107, L27).
+
+![Sumba Timur: the motorized map of Weiss and others (2020) in grey, its cells of 0 minutes in black and as orange squares (weiss_facilities), our puskesmas as green circles and hospitals as blue crosses.](images/12-cells.png){fig-alt="Map of Sumba Timur over the motorized Weiss map in shades of grey, lighter for shorter times. Orange squares mark the Weiss facility cells and green circles our puskesmas. Many squares lie between the circles, in places with no puskesmas of ours, and a few circles stand far from any square."}
+
+So the lists overlap only in part. Their map holds many facilities that ours does not, which may be clinics we do not
+count or the same buildings placed elsewhere: their points are not in the map, only the cells, and a cell may hold
+several. And it misses some of
+ours, among them puskesmas whose point is the least sure of our own (Chapter 11).
+
+## 5. Their facilities, our model
+
+Does the longer list explain the gap? Run our model from their cells.
+
+1. **r.cost**, **Unit cost layer** `friction_dry`, **Start points** `weiss_facilities`, the knight's move and keep
+   null values on, saved as `time_weissfac.tif`.
+2. **Raster calculator** `"time_weissfac@1" / 60`, saved as `time_weissfac_min.tif`, and **Warp** it onto the
+   population grid as in section 2.
+
+| Our model, 100 m cells | Mean trip | People over 60 minutes | Within 10 minutes of their map |
+|---|---|---|---|
+| our 71 facilities | 10.82 | 5,471 | 81.6% |
+| their 147 facility cells | 10.29 | 5,079 | 91.3% |
+
+Their facilities make the mean trip half a minute shorter, no more (ledger L108). Of the 4.94 minutes between the two
+maps, the facility list accounts for 0.66 and the rest of the model for 4.28. Yet the share of people within 10
+minutes of their map rises from 81.6% to 91.3%. The list changes where trips are long, place by place, more than it
+changes the mean: their list is nearer for some people, and for 48% ours is. So the facility list
+explains part of the map of section 3, but not why their trips are half as long as ours.
+
+## 6. The size of a cell
+
+Look again at what a cell is. In our model a cell is 100 m wide. Someone who lives 400 m from a road crosses four
+cells of land, at the walking speed of Chapter 8, before the road begins. In a cell 1 km wide with a road in it,
+there is one speed for the whole cell. Their Methods say which: the fastest road type in the cell takes precedence
+(ledger L103). So nobody in a road cell walks to the road. Our model can do the same:
+
+1. **Warp (reproject)** of `friction_dry`: **Target CRS** EPSG:9490, **Resampling method to use** `Minimum`,
+   **Output file resolution in target georeferenced units** `1000`, extent of `friction_dry`. Saved as
+   `friction_1km_100.tif`. **Minimum** keeps the fastest 100 m cell of every 1 km cell: its road, if it has one.
+2. **Raster calculator**: `"friction_1km_100@1" * 10`, saved as `friction_1km.tif`. The friction is in seconds to
+   cross one cell (Chapter 8); a cell ten times as wide takes ten times as long.
+3. **r.cost** on `friction_1km`, once from `facilities` and once from `weiss_facilities`; then `/ 60` and **Warp**
+   onto the population grid, as before. Saved as `time_1km_ours` and `time_1km_weiss`, with `_min` and `_min_4326`.
+
+![Warp (reproject) with Resampling method to use set to Minimum and a resolution of 1000: every 1 km cell takes its fastest 100 m cell.](images/12-warp.png){fig-alt="The Warp (reproject) dialog. Input layer is friction_dry, Target CRS is EPSG:9490 - SRGI2013 / UTM zone 50S, Resampling method to use is Minimum, and Output file resolution in target georeferenced units is 1000."}
+
+To see why the choice matters, run step 1 once more with **Average** (ledger L109):
+
+| Our model | Facilities | Mean trip | People over 60 minutes | Within 10 minutes of their map |
+|---|---|---|---|---|
+| 100 m | our 71 | 10.82 | 5,471 | 81.6% |
+| 1 km, **Average** | our 71 | 80.04 | 384,830 | 16.0% |
+| 1 km, **Minimum** | our 71 | 6.31 | 1,059 | 90.5% |
+| 1 km, **Minimum** | their 147 cells | 5.90 | 1,210 | 98.3% |
+| Weiss et al. 2020, motorized | | 5.84 | 145 | |
+
+**Average** mixes the road with the land around it, so a 1 km cell with a road is crossed at little more than walking
+speed, and the island slows to a crawl. **Minimum** lets a road set the speed of its whole cell. With 1 km cells
+crossed at their fastest speed and with their facility cells, our model gives their mean to within 0.07 minutes, and
+98.3% of the people come out within 10 minutes of their map (ledger L109).
+
+So the two maps differ mostly in the size of a cell, and only a little in the facilities. The rest is small: road
+speeds, land cover and the walking speed off the roads. Our road speeds are theirs to begin with (Chapter 6, ledger
+L55). Their roads are a little wider still: from the Google roads, every cell within 500 m of a road counts as a road
+cell, at the speed of a generic road where OpenStreetMap has none (ledger L103).
+
+What does that mean for Chapter 10? On 1 km cells the people more than 60 minutes from a facility fall from 5,471 to
+1,059, and those more than 120 minutes away from 686 to 59. A coarse map starts everyone in a road cell at the road.
+For the people who live away from the roads, those that Chapter 10 set out to find, that start is too kind. That is
+why this tutorial works on 100 m cells, and why a 1 km map is the wrong tool for counting them.
+
+## 7. The walking map
+
+Their walking map gives a mean trip of 47 minutes. The walking time of Chapter 8 is twice that. The check script
+compares four walkers (ledger L110):
+
+| Walking model | Facilities | Mean trip | People over 60 minutes | Within 30 minutes of their map |
+|---|---|---|---|---|
+| `friction_walk`, 100 m: off the paths, Chapter 8 | our 71 | 94.57 | 475,981 (57.7%) | |
+| `friction_path`, 100 m: on paths everywhere | their 147 cells | 57.17 | 252,961 (30.6%) | 92.1% |
+| `friction_path`, 1 km, **Minimum** | their 147 cells | 46.90 | 213,736 (25.9%) | 97.8% |
+| Weiss et al. 2020, walking only | | 47.06 | 202,190 (24.5%) | |
+
+To run the last of ours yourself, repeat section 6 with `friction_path` in place of `friction_dry`, from
+`weiss_facilities` only.
+
+Their walker behaves like Chapter 8's walker on a path, everywhere, at Tobler's speed (5 km/h on flat ground), on
+1 km cells. Their Methods give 5 km/h on every road (ledger L103), and a 1 km cell with a road in it is a road cell.
+Ours walks off the path, at 0.6 of that, until it meets a road it cannot ride. The two maps answer two
+different questions, and neither is the other's mistake. Which one to use depends on how people on Sumba walk to a
+puskesmas, which no map in this tutorial can say.
+
+## 8. Check: the differences mapped and explained
+
+The plan for this chapter set its check: the differences mapped, and explained. Map them by kecamatan, before and
+after the two changes of sections 5 and 6.
+
+1. **Raster calculator**: `"time_1km_weiss_min_4326@1" - "weiss2020_motorized_4326@1"`, saved as
+   `diff_weiss_left.tif`: what is left of the difference after both changes. Then `people_left.tif` and
+   `people_with_left.tif` from it, as in section 3.
+2. **Zonal statistics** (Sum) on `kecamatan`, five times: `sumba_population_2025` (prefix `pop_`), `people_diff`
+   (`diff_`), `people_with_diff` (`diffw_`), `people_left` (`left_`) and `people_with_left` (`leftw_`). Save the
+   result into `sumba.gpkg` as `kecamatan_weiss`.
+3. **Field Calculator**, two **Decimal number** fields: `diff_mean` as `"diff_sum" / "diffw_sum"` and `left_mean` as
+   `"left_sum" / "leftw_sum"`.
+
+![Mean difference by kecamatan, weighted by people: our 100 m model with our 71 facilities minus the motorized map of Weiss and others (2020).](images/12-kecamatan.png){fig-alt="Map of the 45 kecamatan of Sumba in five classes of mean difference. The west is pale: within 5 minutes or 5 to 10 longer. Four kecamatan in the middle and south of Sumba Timur are dark red, 20 to 30 minutes longer, with others around them at 10 to 20. Two kecamatan on the south-east coast are blue: ours shorter by 5 to 10 minutes."}
+
+![The same after the two changes: our model on 1 km cells (Minimum) from their facility cells, minus their map.](images/12-kecamatan-left.png){fig-alt="The same kecamatan map after the two changes: every kecamatan is in the class -5 to 5 minutes."}
+
+| Kecamatan | People | Mean difference, minutes | After both changes |
+|---|---|---|---|
+| Mahu (Sumba Timur) | 3,414 | 27.8 | 1.4 |
+| Ngadu Ngala (Sumba Timur) | 4,641 | 24.5 | -0.1 |
+| Pinu Pahar (Sumba Timur) | 6,720 | 23.7 | 1.8 |
+| Kambata Mapambuhang (Sumba Timur) | 4,043 | 21.0 | 3.1 |
+| Matawai La Pawu (Sumba Timur) | 5,704 | 16.9 | 2.0 |
+| Pahunga Lodu (Sumba Timur) | 13,584 | -8.5 | -4.4 |
+| Karera (Sumba Timur) | 8,379 | -5.8 | 0.0 |
+
+Before, our trip is longer on average in 43 of the 45 kecamatan, and by more than 5 minutes in 30 of them. After the
+two changes, no kecamatan differs by more than 5 minutes, and the difference is smaller in 44 of 45 (ledger L111).
+The six largest differences are all in Sumba Timur, among them Pinu Pahar, Kambata Mapambuhang and Matawai La Pawu, which
+Chapter 10 found farthest from care (ledger L93). The largest left is Pahunga Lodu, where our model is still shorter by
+4.4 minutes.
+
+That is the check: the differences are mapped, and two named causes, the size of a cell and the facility list, take
+them away. Our map is not wrong where it is longer. It asks about a person in a 100 m cell, where their map asks about
+a 1 km cell. And their map has one season; Chapter 9 showed what the rainy season adds.
+
+## Checkpoint
+
+You are ready for Chapter 13 when all of these are true:
+
+1. `diff_weiss` gives a mean difference, weighted by people, of about 4.9 minutes over 794,325 people.
+2. `weiss_facilities` has 147 points, and **Sample raster values** puts 26 of our 71 facilities in a cell of 0.
+3. The run on `friction_1km` (**Minimum**) from `weiss_facilities` gives a mean trip of about 5.9 minutes.
+4. In `kecamatan_weiss`, no `left_mean` is beyond 5 minutes either way.
+5. You can say in one sentence why our map gives longer trips than theirs.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Saving `facilities` to `sumba.gpkg` fails with `UNIQUE constraint failed: facilities.fid` | both merged layers number their features from 1 | **Drop field(s)** `fid` first, or keep the layer temporary |
+| The 1 km run gives a mean trip of about 80 minutes | **Average** chosen in **Warp** | choose **Minimum** |
+| The 1 km run gives trips ten times too short | the friction was not multiplied by 10 | `"friction_1km_100@1" * 10`: the friction is seconds per cell |
+| `diff_weiss` is not on the population grid | **Output CRS** set to EPSG:9490 in the Raster calculator | leave it empty, or EPSG:4326 (ledger L91) |
+| `weiss_facility_cells` is empty | `= 0` tested on a layer warped with another resampling, or on the walking map with a typo | test `weiss2020_motorized` itself, as loaded |
+
+## What comes next
+
+Parts II and III built the chain step by step, and this chapter held its result against another. Part IV makes the
+chain into one tool: Chapter 13 puts the steps from the facility points to the people out of reach into a model in
+the **Model Designer**, and checks that it gives the same numbers as the step-by-step result.

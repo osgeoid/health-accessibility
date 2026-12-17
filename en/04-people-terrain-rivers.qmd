@@ -1,0 +1,284 @@
+---
+title: "Chapter 4: People, terrain and rivers"
+glance:
+  build: "the layers `desa_population` and `river_crossings` in `sumba.gpkg`, and `dem_9490.tif` and `landcover_9490.tif` on one 100 m grid in EPSG:9490"
+  needs: "the project `sumba.qgz` of Chapter 3"
+  time: "about 50 minutes"
+  level: "intermediate; Chapters 1 to 3 done"
+---
+
+# Chapter 4: People, terrain and rivers
+
+Travel time matters because of the people who travel. This chapter brings in the other layers that the travel
+model of Parts II and III depends on. The first is where people live, from two population grids that do not agree.
+The others are how high and what kind the ground is, and where the roads of Chapter 3 cross a river.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- add up a population grid inside polygons with **Zonal statistics**;
+- compare two population grids with each other and with official totals, and say which one to use;
+- join a table without geometry to a layer by a code field;
+- put two rasters on one grid in a projected CRS with **Warp (reproject)**, and choose the resampling for each;
+- count raster classes inside polygons with **Zonal histogram**;
+- find where two line layers cross with **Line intersections**, and label each crossing from the road's tags.
+
+**Before running** this chapter, finish Chapter 3 and open `sumba/sumba.qgz`. You need `roads` from Chapter 3, the
+boundaries from Chapter 1, and these files in `sumba/data`, copied there in Chapter 1: `sumba_population_2025.tif`,
+`sumba_ghsl_2025.tif`, `sumba_dem.tif`, `sumba_landcover.tif`, `bps_sumba.csv` and `sumba_osm.gpkg`.
+
+## 1. Two population grids
+
+A population grid spreads the people counted in a census over cells. Two well-known grids do it in different ways:
+
+| | WorldPop R2025A | GHS-POP R2023A (GHSL) |
+|---|---|---|
+| File | `sumba_population_2025.tif` | `sumba_ghsl_2025.tif` |
+| Cell | 3 arc seconds (about 100 m), EPSG:4326 | 100 m, World Mollweide (ESRI:54009) |
+| Where people are put | only in cells marked as settlement ("constrained") | in cells with built-up area, more where there is more of it |
+| Made from | a settlement layer built from GHSL built-up maps and two building footprint datasets | census units of GPW v4.11, spread by the built-up area of GHSL |
+
+The WorldPop column comes from its release statement (basic-atlas, row L83 of its ledger), the GHSL column from the
+GHSL data package (ledger L39). Both grids are free to use with credit (ledger L11, L39).
+
+Add both rasters to the project (**Layer > Add Layer > Add Raster Layer**, from `sumba/data`). QGIS shows
+`sumba_ghsl_2025` in its own CRS, Mollweide, and reprojects it on the fly to the project CRS. Style both the same
+way so they can be compared: **Properties > Symbology**, **Singleband pseudocolor**, Min 0, Max 40, a ramp from
+white to dark red. Then zoom in on Waibakul, the town of Sumba Tengah, around RS Umum Daerah Waibakul:
+
+![WorldPop 2025 around Waibakul: a few people in many cells, wherever there is a building.](images/04-worldpop.png){fig-alt="Map of WorldPop population cells around Waibakul. Pale cells are spread widely along roads and between villages, with darker cells in the town."}
+
+![GHSL 2025 over the same place: more people in fewer cells.](images/04-ghsl.png){fig-alt="Map of GHSL population cells over the same area. Fewer cells are coloured, and those in the town are darker than in WorldPop."}
+
+The two grids put people in very different places (ledger L40):
+
+| | WorldPop | GHSL |
+|---|---|---|
+| Cells with a value, in the box around Sumba | 258,002 | 1,282,823 |
+| Cells with more than 0 people | 257,868 | 88,527 |
+| Most people in one cell | 127.6 | 440.9 |
+
+GHSL gives a value to five times as many cells as WorldPop, most of them 0, and puts people in only 88,527. WorldPop
+has no value where there is no building, and people in almost every cell that has a value. With a third as many
+cells holding people, GHSL's most crowded cell holds 3.5 times as many people as WorldPop's. That matters for this
+tutorial: a travel-time map counts the people in each cell, and the two grids disagree on where those cells are.
+
+## 2. Against BPS, by kabupaten
+
+BPS publishes the population of each kabupaten each year. Add up each grid inside each kabupaten and compare.
+
+1. **Processing Toolbox > Raster analysis > Zonal statistics**. Input layer `kabupaten`, Raster layer
+   `sumba_population_2025`, Output column prefix `wp_`, Statistics to calculate: **Sum** only. Run. The result is a
+   new layer, **Zonal Statistics**, with the field `wp_sum`.
+2. Run **Zonal statistics** again, on that **Zonal Statistics** layer, with Raster layer `sumba_ghsl_2025` and
+   prefix `ghsl_`. The kabupaten are in EPSG:9490 and the raster in Mollweide; the tool handles that for you. Now
+   the two sums sit side by side.
+3. Add `bps_sumba.csv` as a table: **Layer > Add Layer > Add Delimited Text Layer**, **Geometry Definition** **No
+   geometry (attribute only table)**, and under **Record and Fields Options** untick **Detect field types**. It
+   holds 152 values from seven BPS tables (ledger L12). Right-click it > **Filter**, and keep the one row per
+   kabupaten you want: `"variabel" = 'Jumlah Penduduk' AND "tahun" = '2025'`. Four rows remain.
+4. **Vector general > Join attributes by field value**: Input layer the second **Zonal Statistics**, Table field
+   `kab_bps`, Input layer 2 `bps_sumba`, Table field 2 `kab_bps`, Layer 2 fields to copy `nilai`, Join type **Take
+   attributes of the first matching feature only (one-to-one)**, Joined field prefix `bps_`. Run.
+5. `bps_nilai` is text, in thousands, with a decimal comma: `157,6`. Open the attribute table of **Joined layer**,
+   then the **Field Calculator**. Tick **Create virtual field**, name `bps`, type **Decimal number (real)**,
+   expression `to_real(replace("bps_nilai", ',', '.')) * 1000`. Add two more virtual fields the same way:
+   `wp_ratio` as `round("wp_sum" / "bps", 3)` and `ghsl_ratio` as `round("ghsl_sum" / "bps", 3)`.
+
+Why untick **Detect field types**? With it ticked, QGIS reads `kab_bps` in the CSV as a whole number, while
+`kab_bps` in `sumba.gpkg` is text. **Join attributes by field value** then matches nothing and leaves `bps_nilai`
+empty in every row, without an error (ledger L42). A join needs the same type on both sides.
+
+![The two grids added up by kabupaten, next to BPS 2025.](images/04-bps.png){fig-alt="Attribute table with one row per kabupaten and the columns wp_sum, ghsl_sum, bps_nilai, bps, wp_ratio and ghsl_ratio."}
+
+| Kabupaten | WorldPop | GHSL | BPS 2025 | WorldPop / BPS | GHSL / BPS |
+|---|---|---|---|---|---|
+| Sumba Barat | 154,443 | 144,236 | 157,600 | 0.980 | 0.915 |
+| Sumba Timur | 258,487 | 278,148 | 263,000 | 0.983 | 1.058 |
+| Sumba Tengah | 90,151 | 77,383 | 94,200 | 0.957 | 0.821 |
+| Sumba Barat Daya | 321,727 | 347,791 | 335,500 | 0.959 | 1.037 |
+| **Sumba** | **824,807** | **847,558** | **850,300** | **0.970** | **0.997** |
+
+For the island as a whole GHSL is closer: 0.3% short of BPS, where WorldPop is 3.0% short. Kabupaten by kabupaten
+it is the other way round. WorldPop is within 4.3% of BPS in each of the four. GHSL is 17.9% short in Sumba Tengah
+and 5.8% over in Sumba Timur (ledger L41). The WorldPop numbers are the same as those `sample-data/check_sample.py`
+finds outside QGIS (ledger L13).
+
+**This tutorial uses WorldPop.** The question is who lives far from a puskesmas, so where people are matters more
+than how many there are on the whole island. WorldPop is 2 to 4% short of BPS in every kabupaten, a bias that
+shifts every count down by about the same share. GHSL's errors change sign from one kabupaten to the next. Keep
+`sumba_ghsl_2025` in the project as a second opinion.
+
+## 3. Population per desa
+
+Run the same two steps on `desa`: **Zonal statistics** with `sumba_population_2025` (prefix `wp_`, Sum), then on
+its result with `sumba_ghsl_2025` (prefix `ghsl_`, Sum). In the second dialog, set **Zonal Statistics** to **Save
+to GeoPackage**, choose `sumba/data/sumba.gpkg` and name the layer `desa_population`. Every desa now has `wp_sum`
+and `ghsl_sum`.
+
+To see where the grids disagree, style `desa_population` by the ratio of the two. **Properties > Symbology >
+Graduated**; for Value click **ε** and type `"ghsl_sum" / "wp_sum"`. Set **Classes** to 5, then double-click each value
+range and type its bounds: below 0.5, 0.5 to 0.8, 0.8 to 1.25, 1.25 to 2, and above 2, from red through white to
+blue.
+
+![GHSL against WorldPop by desa: red where GHSL has fewer people, blue where it has more.](images/04-desa.png){fig-alt="Map of the desa of Sumba coloured by the ratio of GHSL to WorldPop population. Most desa are white or pale orange; a few are deep red or blue."}
+
+| GHSL / WorldPop | Desa |
+|---|---|
+| below 0.5 | 11 |
+| 0.5 to 0.8 | 177 |
+| 0.8 to 1.25 | 240 |
+| 1.25 to 2 | 39 |
+| above 2 | 3 |
+
+The median desa has 0.86 times as many people in GHSL as in WorldPop, yet GHSL has more people in total. The three
+desa where GHSL has more than twice as many are Hambala, Kambajawa and Matawai, all in Kecamatan Kota Waingapu. The
+lowest ratio is Praisalura in Kecamatan Karera: 409 people in WorldPop and 7 in GHSL (ledger L43). GHSL puts more
+people in Waingapu and fewer in most other desa, and the people far from town are the ones this tutorial is about.
+By WorldPop, a desa has a median of 1,350 people; the smallest has 183 and the largest, Kambajawa, 14,771.
+
+## 4. Elevation and land cover on one grid
+
+`sumba_dem.tif` and `sumba_landcover.tif` are on the WorldPop grid, in degrees (ledger L10). Walking off the road,
+in Chapter 8, needs both in metres, on one grid, so that each cell of one lies exactly on a cell of the other.
+
+**Processing Toolbox > GDAL > Raster projections > Warp (reproject)**, once for each:
+
+| | DEM | Land cover |
+|---|---|---|
+| Input layer | `sumba_dem` | `sumba_landcover` |
+| Target CRS | EPSG:9490 | EPSG:9490 |
+| Resampling method to use | **Bilinear (2x2 Kernel)** | **Nearest Neighbour** |
+| Output file resolution in target georeferenced units | 100 | 100 |
+| Georeferenced extents of output file to be created | **Calculate from Layer > kabupaten** | **Calculate from Layer > kabupaten** |
+| Reprojected | `sumba/data/dem_9490.tif` | `sumba/data/landcover_9490.tif` |
+
+![Warp (reproject) for the DEM: EPSG:9490, bilinear, 100 m. The extent is further down the dialog.](images/04-warp.png){fig-alt="The Warp (reproject) dialog with the DEM as input, target CRS EPSG:9490 - SRGI2013 / UTM zone 50S, resampling Bilinear (2x2 Kernel) and resolution 100."}
+
+The resampling is the choice that matters. Elevation is a measurement: a new cell that falls between four old ones
+can take a weighted mean of them, which is what **Bilinear** does. Land cover is a class number: the mean of 10
+(tree cover) and 30 (grassland) is 20, shrubland, a class neither cell has. **Nearest Neighbour** takes the class of
+the nearest old cell.
+
+The same extent and the same resolution put both rasters on one grid: 2,105 by 1,173 cells of 100 m, from
+711,532.56 to 922,032.56 m east and 8,856,008.83 to 8,973,308.83 m north. GDAL keeps the top-left corner of the
+extent you gave and fits whole cells, so the grid stops 47 m short of the extent of the kabupaten in the east and
+29 m short in the south (ledger L44): less than one cell. The DEM now runs from -0.1 to 1,198.7 m. On the grid in
+degrees the highest cell was 1,209.25 m (ledger L10); bilinear smooths the peak a little.
+
+Style `landcover_9490` with the WorldCover colours: **Properties > Symbology > Paletted/Unique values**,
+**Classify**, then give each value its colour and label (10 Tree cover, 20 Shrubland, 30 Grassland, 40 Cropland,
+50 Built-up, 60 Bare/sparse vegetation, 80 Permanent water bodies, 90 Herbaceous wetland, 95 Mangroves).
+
+![Land cover on the 100 m grid in EPSG:9490. The sea near the coast is class 80, water; further out WorldCover has no data (ledger L10).](images/04-landcover.png){fig-alt="Map of Sumba with land cover classes: tree cover in dark green and grassland in yellow share most of the island, with small pink patches of cropland and red built-up areas in the towns. The sea around it is blue."}
+
+To count land cover in each kabupaten, run **Raster analysis > Zonal histogram**: Raster layer `landcover_9490`,
+Vector layer containing zones `kabupaten`, Output column prefix `lc_`. Each class becomes a field holding a number
+of cells, and a cell of 100 m is one hectare.
+
+| Kabupaten | Tree cover (10) | Grassland (30) | Cropland (40) | Other classes |
+|---|---|---|---|---|
+| Sumba Barat | 55,409 | 16,752 | 2,933 | 563 |
+| Sumba Timur | 274,796 | 411,879 | 7,656 | 4,944 |
+| Sumba Tengah | 90,880 | 85,025 | 2,496 | 497 |
+| Sumba Barat Daya | 112,080 | 24,310 | 1,236 | 656 |
+| **Sumba** | **533,165** (48.8%) | **537,966** (49.3%) | **14,321** (1.3%) | **6,660** (0.6%) |
+
+Sumba Timur is mostly grassland, the west mostly tree cover (ledger L44). Off the road, Chapter 8 gives each class
+its own walking speed.
+
+## 5. Where roads cross rivers
+
+In the rainy season a river can close a road that crosses it without a bridge. Chapter 9 uses this for a rainy
+season scenario. Here you find the crossings.
+
+1. Add the layer `waterways` from `sumba/data/sumba_osm.gpkg`. It holds 1,886 ways: 386 tagged `river`, 1,419
+   `stream` and 81 `canal`. Keep the rivers: **Extract by expression**, `"waterway" = 'river'`, and name the result
+   `rivers`. By `$length` they add up to 2,412.9 km.
+2. **Vector overlay > Line intersections**: Input layer `roads`, Intersect layer `rivers`. Input fields to keep:
+   `osm_id`, `highway`, `name`, `bridge`, `ford`, `tunnel`, `comp`. Intersect fields to keep: `osm_id`, `name`,
+   `intermittent`, with Intersect fields prefix `river_`. Save the result into `sumba.gpkg` as `river_crossings`.
+3. OpenStreetMap maps a bridge by cutting the road at both ends of the bridge and tagging the middle piece
+   `bridge=yes`. A ford, where the water runs over the road, is tagged `ford=yes` (ledger L46). Add a field
+   `crossing` to `river_crossings` with the **Field Calculator** (not virtual, Text):
+
+   ```
+   CASE WHEN "bridge" IS NOT NULL THEN 'bridge'
+        WHEN "ford" IS NOT NULL THEN 'ford'
+        ELSE 'no tag' END
+   ```
+
+4. Style `river_crossings` **Categorized** by `crossing`: green for `bridge`, orange for `ford`, red for `no tag`.
+
+![Where roads cross rivers: green with a bridge, orange a ford, red with no tag.](images/04-crossings.png){fig-alt="Map of Sumba with roads in grey, rivers in blue, and crossing points coloured green, orange or red."}
+
+**Line intersections** makes 307 points, at 301 places: six places have two points each, where two road lines, or
+two river lines, meet at the crossing. All 307 are on the largest piece of the network (`comp` = 1). Fifteen carry
+`ford=yes`, but seven of those are also tagged as a bridge, and the `CASE` takes the bridge first (ledger L45):
+
+| Road class | Bridge | Ford | No tag |
+|---|---|---|---|
+| trunk | 27 | | 1 |
+| primary | 6 | | |
+| secondary | 43 | | 9 |
+| tertiary | 34 | 2 | 16 |
+| unclassified | 55 | 1 | 54 |
+| residential | 19 | 2 | 7 |
+| track | 8 | 3 | 18 |
+| service | 1 | | 1 |
+| **All** | **193** | **8** | **106** |
+
+The main roads cross rivers on bridges: 76 of 86 trunk, primary and secondary crossings. Of the 106 with no tag,
+72 are on `unclassified` roads and tracks. 68 of the 106 are on rivers with a name; Luku Waikoka alone has 10.
+
+![One crossing with no tag, close up: a tertiary road over a river, with no bridge piece.](images/04-crossing.png){fig-alt="Close-up of a grey road crossing a blue river, with a red point where they meet."}
+
+"No tag" does not prove there is no bridge. It says only that no one has mapped one. A culvert, where the river goes
+under the road (ledger L46), leaves no mark on the roads here: their `tunnel` field is empty at all 307 crossings.
+OpenStreetMap cannot tell these apart, and neither can this chapter. Chapter 9 will state as an assumption how it
+treats the 106.
+
+## 6. Check: population totals against BPS
+
+Three checks close the chapter.
+
+**The kabupaten against BPS.** In the joined table of section 2, `wp_ratio` lies between 0.957 and 0.983, and the
+island 0.970. These are the same as the sums `sample-data/check_sample.py` finds with another program (ledger L13,
+L41).
+
+**The desa against the kabupaten.** The desa split the kabupaten, so their populations must add up to the same
+totals. Run **Vector analysis > Statistics by categories** on `desa_population`: Field to calculate statistics on
+`wp_sum`, Field(s) with categories `kabupaten`.
+
+![wp_sum of desa_population added up by kabupaten.](images/04-check.png){fig-alt="Statistics by category table with one row per kabupaten, the number of desa and the sum of wp_sum."}
+
+Each `sum` equals `wp_sum` of its kabupaten in section 2, to a tiny fraction of a person: 154,443, 258,487, 90,151
+and 321,727 (ledger L47). If one is short, a desa is missing from the zonal statistics, or the desa layer was
+filtered.
+
+**The two rasters on one grid.** Open **Properties > Information** for `dem_9490` and for `landcover_9490`. Both must
+say EPSG:9490, width 2105, height 1173, and the same extent.
+
+## Checkpoint
+
+You are ready for Chapter 5 when all of these are true:
+
+1. `sumba.gpkg` holds `desa_population` (470 desa, with `wp_sum` and `ghsl_sum`) and `river_crossings` (307
+   points, with the field `crossing`).
+2. The WorldPop totals by kabupaten are 0.957 to 0.983 of BPS 2025, and the desa add up to them.
+3. `sumba/data` holds `dem_9490.tif` and `landcover_9490.tif`, both 2,105 by 1,173 cells of 100 m in EPSG:9490.
+4. `river_crossings` has 193 `bridge`, 8 `ford` and 106 `no tag`.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `bps_nilai` is empty in every row after the join | **Detect field types** was ticked: `kab_bps` is a number in the CSV and text in `sumba.gpkg` | add `bps_sumba.csv` again with it unticked; filter with `'2025'` in quotes |
+| `sumba_ghsl_2025` does not line up with the other layers | the layer CRS was changed by hand | **Properties > Source**: the CRS must be ESRI:54009, World Mollweide |
+| Land cover has values that are not WorldCover classes | **Bilinear** was used for the land cover | run **Warp (reproject)** again with **Nearest Neighbour** |
+| `dem_9490` and `landcover_9490` differ in size | a different extent or resolution was given for one | give both 100 and the extent of `kabupaten` |
+| **Raster layer unique values report** shows a million cells of class 80, water | the report counts the whole raster, sea included | count inside the kabupaten with **Zonal histogram** |
+
+## What comes next
+
+Part I is done: facilities, a road network, people, terrain and river crossings, all in EPSG:9490. Part II asks how
+long the trip takes. Chapter 5 starts with the simplest answer, a straight line, and shows why it misleads on Sumba.

@@ -1,0 +1,61 @@
+kode,nama,alamat,kecamatan,kabupaten,provinsi,kemampuan_pelayanan,karakteristik_wilayah
+53110200001,LEWA,"Kel. Lewa Paku, Kec. Lewa",Lewa,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53110200002,NGGOA,"Ds. Makaminggit, Kec. Nggaha Ori Angu",Nggaha Ori Angu,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53110200003,LEWA TIDAHU,Kec. Lewa Tidahu,Lewa Tidahu,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53110200004,KOMBAPARI,"Ds. Kombapari, Kec. Katala Hamu Lingu",Katala Hamu Lingu,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53110200005,MALAHAR,"Ds. Billa, Kec. Tabundung",Tabundung,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53110200006,LAILUNGGI,"Ds. Lailunggi, Kec. Pinu Pahar",Pinu Pahar,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Sangat Terpencil
+53110200007,KANANGGAR,"Ds. Kananggar, Kec. Paberiwai",Paberiwai,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53110200008,NGGONGI,"Ds. Nggongi, Kec. Karera",Karera,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53110200009,TANARARA,"Ds. Praibokul, Kec. Matawai La Pawu",Matawai La Pawu,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53110200010,KATAKA,"Ds. Matawai Maringu, Kec. Kahaungu Eti",Kahaungu Eti,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53110200011,MAHU,Kec. Mahu,Mahu,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Sangat Terpencil
+53110200012,NGADU NGALA,Kec. Ngadu Ngala,Ngadu Ngala,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Sangat Terpencil
+53110200013,MANGILI,"Ds. Kaliuda, Kec. Pahunga Lodu",Pahunga Lodu,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Terpencil
+53110200014,BAING,"Ds. Hadakambali, Kec. Wulla Waijelu",Wulla Waijelu,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Terpencil
+53110200015,TANARAING,"Ds. Tanaraing, Kec. Rindi",Rindi,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53110200016,MELOLO,"Kel. Matawai Atu, Kec. Umalulu",Umalulu,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53110200017,KAWANGU,"Ds. Kawangu, Kec. Pandawai",Pandawai,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Perdesaan
+53110200018,KAMBATA MAPAMBUHANG,Kec. Kambata Mapambuhang,Kambata Mapambuhang,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Sangat Terpencil
+53110200019,WAINGAPU,"Jl. Cut Nyak Dien, Kec. Kota Waingapu",Kota Waingapu,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Perkotaan
+53110200020,KAMBANIRU,"Ds. Kambaniru, Kec. Kambera",Kambera,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Perkotaan
+53110200021,RAMBANGARU,"Ds. Rambangaru, Kec. Haharu",Haharu,Sumba Timur,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53110200022,KANATANG,Kec. Kanatang,Kanatang,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Perdesaan
+53110200023,BANGGAWATU,Ds Banggawatu Kec. Tabundung,Tabundung,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Sangat Terpencil
+53110200024,PAMBOTA NJARA,Ds. Pambota Njara Kec. Kota Waingapu,Kota Waingapu,Sumba Timur,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53120200001,KABUKARUDI,"Ds. Kabu Karudi, Kec. Lamboya",Lamboya,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53120200002,PADEDEWATU,"Ds. Padedewatu, Kec. Lamboya",Lamboya,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53120200003,LAHIHURUK,Kec. Wanokaka,Wanokaka,Sumba Barat,Nusa Tenggara Timur,Rawat Inap,Terpencil
+53120200004,GAURA,Kec. Laboya Barat,Laboya Barat,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Sangat Terpencil
+53120200005,TANARARA,"Ds. Tanarara, Kec. Loli",Loli,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53120200006,PUU WERI,Kec. Kota Waikabubak,Kota Waikabubak,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Perdesaan
+53120200007,MALATA,"Ds. Malata, Kec. Tana Righu",Tana Righu,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53120200008,WEEKAROU,Kel. Loda Kec. Loli,Loli,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Perkotaan
+53120200009,KAREKA NDUKU,Ds. Kereka nduku Kec. Tana Righu,Tana Righu,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53120200010,LOLO WANO,Jl. Raya Ds. Lolo Wano,Tana Righu,Sumba Barat,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53170200001,WAIRASA,Kec. Umbu Ratu Nggay Barat,Umbu Ratu Nggay Barat,Sumba Tengah,Nusa Tenggara Timur,Rawat Inap,Terpencil
+53170200002,MALINJAK,Kec. Katikutana Selatan,Katiku Tana Selatan,Sumba Tengah,Nusa Tenggara Timur,Rawat Inap,Terpencil
+53170200003,LAWONDA,Kec. Umbu Ratu Nggay Barat,Umbu Ratu Nggay Barat,Sumba Tengah,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53170200004,LINDIWACU,Kec. Umbu Ratu Nggay,Umbu Ratu Nggay,Sumba Tengah,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53170200005,MARADESA,Kec. Umbu Ratu Nggay,Umbu Ratu Nggay,Sumba Tengah,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53170200006,PAHAR,Kec. Umbu Ratu Nggay,Umbu Ratu Nggay,Sumba Tengah,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53170200007,MANANGA,Kec. Mamboro,Mamboro,Sumba Tengah,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53170200008,WEELURI,Kec. Mamboro,Mamboro,Sumba Tengah,Nusa Tenggara Timur,Rawat Inap,Sangat Terpencil
+53170200009,UMBU RIRI,Kec. Katikutana,Katiku Tana,Sumba Tengah,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53170200010,TANA MBANAS,"Jl. Lintas Pantura, DesaTana Mbanas, Kec. Umbu Ratu Nggay",Umbu Ratu Nggay,Sumba Tengah,Nusa Tenggara Timur,Non Rawat Inap,Sangat Terpencil
+53180200001,WALANDIMU,"Ds. Walla Ndimu, Kec. Kodi Bangedo",Kodi Bangedo,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Terpencil
+53180200002,PANENGGO EDE,"Ds. Panenggo Ede, Kec. Kodi Balaghar",Kodi Balaghar,Sumba Barat Daya,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53180200003,BONDOKODI,"Ds. Bondokodi, Kec. Kodi",Kodi,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53180200004,KORI,"Ds. Kori, Kec. Kodi Utara",Kodi Utara,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53180200005,TENA TEKE,"Ds. Tena Teke, Kec. Wewewa Selatan",Wewewa Selatan,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Terpencil
+53180200006,WAIMANGURA,"Ds. Waimangura, Kec. Wewewa Barat",Wewewa Barat,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53180200007,WATU KAWULA,"Ds. Watukawula, Kec. Wewewa Barat",Wewewa Barat,Sumba Barat Daya,Nusa Tenggara Timur,Non Rawat Inap,Perdesaan
+53180200008,TENGGABA,Kec. Wewewa Timur,Wewewa Timur,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53180200009,PALLA,Kec. Wewewa Utara,Wewewa Utara,Sumba Barat Daya,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53180200010,RADA MATA,"Ds. Radamata, Kec. Loura",Loura,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53180200011,BILA CENGE,Jl. Kodi-Bukambero Ds. Kadu Eta Kec. Kodi Utara,Kodi Utara,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53180200012,ELOPADA,Jl. Simpang Palla Ds. Kalembu Ndara Mane Kec. Wewewa Timur,Wewewa Timur,Sumba Barat Daya,Nusa Tenggara Timur,Rawat Inap,Perdesaan
+53180200013,WEEKOMBAK,Ds. Weekombak Kec. Wewewa Barat,Wewewa Barat,Sumba Barat Daya,Nusa Tenggara Timur,Non Rawat Inap,Perdesaan
+53180200014,DELU DEPA,Ds. Delu Depa Kec. Kodi Bangedo,Kodi Bangedo,Sumba Barat Daya,Nusa Tenggara Timur,Non Rawat Inap,Perdesaan
+53180200015,KAWANGO HARI,Ds. Kawango Hari Kec. Kodi,Kodi,Sumba Barat Daya,Nusa Tenggara Timur,Non Rawat Inap,Terpencil
+53180200016,WERI LOLO,"Trans Wewewa - Kodi , JL. Ds. Weri Lolo",Wewewa Selatan,Sumba Barat Daya,Nusa Tenggara Timur,Non Rawat Inap,Terpencil

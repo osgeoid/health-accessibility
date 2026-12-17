@@ -1,0 +1,211 @@
+---
+title: "Bab 5: Jarak garis lurus dan wilayah layanan"
+glance:
+  build: "layer `desa_points` dan `voronoi_puskesmas` di `sumba.gpkg`, serta jarak garis lurus dari setiap desa ke puskesmas dan rumah sakit terdekat"
+  needs: "proyek `sumba.qgz` dari Bab 4"
+  time: "sekitar 45 menit"
+  level: "menengah; Bab 1 sampai 4 sudah selesai"
+translated-from: 5c3c23019a0e
+---
+
+# Bab 5: Jarak garis lurus dan wilayah layanan
+
+Bagian II menanyakan berapa lama perjalanan ke puskesmas. Bab ini dimulai dengan jawaban yang paling sederhana: garis
+lurus dari setiap desa ke fasilitas terdekatnya. Garis lurus cepat digambar dan mudah dijelaskan, tetapi di Sumba
+garis lurus keliru dengan cara-cara yang patut dilihat sebelum Bab 6 mengukur di sepanjang jalan. Bab ini juga
+menggambar wilayah layanan setiap puskesmas dengan cara garis lurus, yaitu dengan poligon Voronoi, dan menunjukkan
+seberapa besar jawabannya bergantung pada tempat Anda menaruh penduduk.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- membuat satu titik per poligon yang pasti berada di dalamnya, dengan **Point on surface**;
+- mengukur garis lurus ke fasilitas terdekat dengan **Distance to nearest hub**;
+- menjumlahkan sebuah field untuk fitur-fitur yang memenuhi suatu syarat, dengan ekspresi agregat;
+- menghitung penduduk menurut jarak dengan tiga cara: titik desa, grid heksagon, dan buffer di atas grid penduduk;
+- menggambar wilayah layanan dengan **Voronoi polygons**, dan menjelaskan mengapa poligon itu gagal sebagai wilayah
+  layanan di sini;
+- memeriksa satu tool terhadap tool lain yang bekerja dengan cara berbeda.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 4 dan buka `sumba/sumba.qgz`. Anda memerlukan `desa_population` dari
+Bab 4, `puskesmas` dan `hospitals` dari Bab 2, batas wilayah dari Bab 1, dan `sumba/data/sumba_population_2025.tif`.
+
+## 1. Satu titik untuk setiap desa
+
+Jarak diukur dari satu titik ke titik lain. Permenkes 19/2024 mengukur waktu tempuh dari desa atau kelurahan terjauh
+ke puskesmas (ledger L17), jadi satuannya di sini adalah desa, dan setiap desa memerlukan sebuah titik.
+
+Pilihan yang paling jelas adalah sentroid, titik berat poligon. Jalankan **Vector geometry > Centroids** pada
+`desa_population`. Untuk 8 dari 470 desa, sentroidnya jatuh di luar desa itu sendiri, karena desanya melengkung atau
+terdiri atas beberapa bagian (ledger L48). Kambaniru, di Kecamatan Kambera, adalah salah satunya, meskipun desa itu
+hanya satu poligon:
+
+![Kambaniru, dengan garis batas tebal, melengkung mengelilingi sebuah desa tetangga. Sentroidnya (tanda silang merah di kanan tengah) jatuh di desa tetangga itu; titik point on surface-nya (biru, di tengah) berada di dalam Kambaniru. Tanda silang dan titik lainnya milik desa-desa di sekitarnya.](images/05-centroid.png){fig-alt="Tampilan dekat desa Kambaniru, digambar dengan garis batas tebal, melengkung mengelilingi sebuah desa yang lebih kecil. Sebuah tanda silang merah berada di dalam desa yang lebih kecil itu, dan sebuah titik biru berada di dalam Kambaniru."}
+
+**Point on surface** selalu memberi titik di dalam poligon. Jalankan **Vector geometry > Point on surface** pada
+`desa_population`, biarkan **Create point on surface for each part** tidak dicentang, dan simpan hasilnya ke
+`sumba.gpkg` sebagai `desa_points`. Ke-470 titik berada di dalam desanya masing-masing, dan setiap titik mempertahankan
+`wp_sum`, jumlah penduduk desanya (ledger L48). Hapus **Centroids**.
+
+Titik untuk sebuah desa adalah penyederhanaan: semua penduduknya ditaruh di satu tempat. Bagian 3 mengukur seberapa
+besar pengaruhnya.
+
+## 2. Garis lurus ke fasilitas terdekat
+
+**Processing Toolbox > Vector analysis > Distance to nearest hub (line to hub)**:
+
+| Parameter | Nilai |
+|---|---|
+| Source points layer | `desa_points` |
+| Destination hubs layer | `puskesmas` |
+| Hub layer name attribute | `kode` |
+| Measurement unit | Kilometers |
+
+![Distance to nearest hub (line to hub): dari setiap titik desa ke puskesmas terdekat, yang disebut dengan kode-nya.](images/05-hub.png){fig-alt="Dialog Distance to nearest hub (line to hub) dengan desa_points sebagai sumber, puskesmas sebagai hub, kode sebagai atribut nama, dan Kilometers sebagai satuan."}
+
+Mengapa `kode` dan bukan `nama`? Dua puskesmas memakai nama yang sama, TANARARA, satu di Sumba Timur dan satu di
+Sumba Barat (ledger L49). Nama yang tidak unik tidak dapat menyebutkan fasilitas mana yang terdekat; kode KMK dapat.
+
+Hasilnya, **Hub distance**, adalah satu garis per desa dengan dua field baru: `HubName`, `kode` puskesmas terdekat,
+dan `HubDist`, panjang garis dalam km. Tool ini mengukur pada elipsoid proyek, yang diatur di Bab 1, dengan cara yang
+sama seperti `$length`: `HubDist` sama dengan `$length / 1000` setiap garis. Jika diukur datar pada peta, dalam meter
+EPSG:9490, total panjang ke-470 garis itu 0,08% lebih panjang, dan tidak ada satu garis pun yang lebih panjang lebih
+dari 24 m (ledger L49). Beri gaya **Graduated** pada garis-garis itu berdasarkan `HubDist` dengan tiga kelas yang
+diatur secara manual: 0 sampai 5, 5 sampai 10, dan lebih dari 10 km.
+
+![Garis lurus dari setiap desa ke puskesmas terdekatnya: hijau sampai 5 km, oranye sampai 10 km, merah lebih dari itu.](images/05-lines.png){fig-alt="Peta Sumba dengan garis-garis pendek dari setiap titik desa ke sebuah puskesmas, membentuk bintang di sekitar setiap puskesmas; sebagian besar garis hijau, sebagian oranye, dan beberapa merah di timur."}
+
+**Vector analysis > Basic statistics for fields** pada `HubDist` memberi median 4,15 km dan maksimum 16,03 km, dari
+Konda Maloba di Kecamatan Katiku Tana Selatan ke Puskesmas Lewa Tidahu. Sepuluh garis panjangnya 0: di Bab 2, sepuluh
+puskesmas ditempatkan pada titik point on surface desanya, sehingga titik desa itu adalah puskesmasnya
+(ledger L49).
+
+Berapa banyak penduduk yang tinggal lebih dari 5 km dari puskesmas menurut garis lurus? Buka **Field Calculator** pada
+**Hub distance** dan ketik di kotak ekspresi `sum("wp_sum", filter:="HubDist" > 5)`. Pratinjaunya menampilkan
+jawabannya tanpa membuat field. Lalu lakukan hal yang sama dengan 10:
+
+| Garis lurus ke yang terdekat | Lebih dari 5 km | Lebih dari 10 km | Median | Terpanjang |
+|---|---|---|---|---|
+| puskesmas | 199 desa, 308.788 jiwa (37,4%) | 34 desa, 38.623 jiwa (4,7%) | 4,15 km | 16,03 km |
+| rumah sakit | 420 desa, 611.218 jiwa (74,1%) | 342 desa, 450.933 jiwa (54,7%) | 15,33 km | 61,14 km |
+
+Baris rumah sakit berasal dari tool yang sama dengan `hospitals` sebagai hub (ledger L50). Garis terpanjang ke rumah
+sakit membentang 61,1 km, dari Kabaru di Kecamatan Rindi ke RS Pratama Umbu Hunga Meha Nggongi.
+
+## 3. Tempat Anda menaruh penduduk mengubah jawaban
+
+Titik desa menaruh semua penduduk sebuah desa di satu tempat. Dua cara lain menyebarkan mereka.
+
+**Grid heksagon.** **Vector creation > Create grid**: Grid type **Hexagon (Polygon)**, Grid extent **Calculate from
+Layer > kabupaten**, Horizontal spacing `2000`, Vertical spacing `2000`, Grid CRS EPSG:9490. Tool ini membuat 7.198
+heksagon, masing-masing seluas 3,46 km². Pertahankan heksagon yang bersentuhan dengan pulau: **Vector selection >
+Extract by location**, dengan fitur yang berpotongan (intersect) dengan `kabupaten`: tersisa 3.359. Jumlahkan penduduk
+di setiap heksagon dengan **Zonal statistics** (`sumba_population_2025`, prefiks `wp_`, Sum), buat titik pusat setiap
+heksagon dengan **Centroids**, dan jalankan **Distance to nearest hub (points)** dari titik-titik pusat itu ke
+`puskesmas`, seperti sebelumnya.
+
+![Heksagon 2 km yang berpenduduk, diwarnai menurut garis lurus dari pusatnya ke puskesmas terdekat.](images/05-hexagons.png){fig-alt="Peta Sumba yang tertutup heksagon, hijau di dekat puskesmas, oranye lebih jauh, dan merah di beberapa petak, kebanyakan di timur."}
+
+**Buffer di atas grid penduduk.** **Vector geometry > Buffer** pada `puskesmas`, Distance `5000` (meter, satuan
+layer itu), **Dissolve result** dicentang. Jalankan **Zonal statistics** (Sum) pada buffer itu: hasilnya semua
+penduduk yang selnya berada dalam jarak 5 km dari puskesmas, sel demi sel. Penduduk di luarnya adalah total dari Bab 4
+dikurangi jumlah itu. **Buffer** mengukur datar pada peta, sedangkan tool hub mengukur pada elipsoid; di Sumba
+keduanya berselisih sekitar 0,1%.
+
+| Penduduk di luar garis lurus | 5 km | 10 km |
+|---|---|---|
+| titik desa | 308.788 (37,4%) | 38.623 (4,7%) |
+| heksagon 2 km | 261.039 (31,6%) | 44.379 (5,4%) |
+| sel WorldPop, dengan buffer | 261.587 (31,7%) | 46.253 (5,6%) |
+
+Heksagon dan sel sesuai satu sama lain dengan selisih beberapa ribu jiwa (ledger L51). Titik desa menghitung 47.000
+jiwa lebih banyak di luar 5 km, dan 7.600 jiwa lebih sedikit di luar 10 km. Titik desa terletak di suatu tempat di
+tengah desa, sedangkan penduduknya tinggal di tempat bangunan berada, dan keduanya belum tentu berdekatan. Persentase
+heksagon dihitung dari total heksagon itu sendiri, 825.462, yang mencakup penduduk di sel-sel di luar batas
+kabupaten.
+
+Jarak yang dihitung pada titik desa tetap merupakan satuan yang tepat untuk pertanyaan dalam Permenkes 19/2024, yang
+menyangkut desa terjauh. Menghitung penduduk adalah pertanyaan lain, dan untuk itu sel lebih mendekati kenyataan.
+Bagian III menghitung penduduk sel demi sel.
+
+## 4. Wilayah layanan Voronoi
+
+Poligon Voronoi di sekitar sebuah puskesmas memuat setiap tempat yang lebih dekat ke puskesmas itu daripada ke
+puskesmas lain mana pun: wilayah layanan menurut garis lurus. **Vector geometry > Voronoi polygons** pada
+`puskesmas`:
+
+![Voronoi polygons dengan buffer region 20%, sehingga sel-selnya menutupi seluruh pulau.](images/05-voronoi-dialog.png){fig-alt="Dialog Voronoi polygons dengan puskesmas sebagai input dan Buffer region diatur ke 20 persen."}
+
+Atur **Buffer region (% of extent)** ke `20`. Dengan nilai bawaan, 0, sel-selnya berhenti pada kotak yang mengelilingi
+puskesmas itu sendiri: setelah di-clip ke pulau, sel-sel itu menutupi 10.125,4 dari 10.921,2 km² luas pulau, dan 34
+titik desa jatuh di luar semua sel. Pada 10%, satu titik desa masih tertinggal; pada 20%, sel-selnya menutupi seluruh
+pulau (ledger L52). Lalu jalankan **Vector overlay > Clip** pada hasilnya dengan `kabupaten`, agar sel-selnya berakhir
+di garis pantai, dan simpan ke `sumba.gpkg` sebagai `voronoi_puskesmas`.
+
+![Wilayah layanan Voronoi dari 60 puskesmas (merah) di atas kecamatan (abu-abu).](images/05-voronoi.png){fig-alt="Peta Sumba yang terbagi menjadi 60 poligon bergaris tepi merah, masing-masing di sekitar satu titik puskesmas, digambar di atas batas kecamatan berwarna abu-abu; garis merah dan abu-abu jarang berimpitan."}
+
+Luas ke-60 sel itu berkisar dari 31,8 sampai 510,0 km², dengan median 148,7 km². Sel-sel itu tidak mengindahkan
+kecamatan: 59 dari 60 sel menjangkau lebih dari 1 ha ke dalam dua kecamatan atau lebih (ledger L52). Permenkes
+19/2024 menempatkan puskesmas di setiap kecamatan (ledger L17), tetapi untuk 149 desa, dengan 283.173 jiwa, puskesmas
+terdekat menurut garis lurus berada di kecamatan lain, dan untuk 21 desa, dengan 26.021 jiwa, di kabupaten lain
+(ledger L53).
+
+## 5. Yang tidak terlihat oleh garis lurus
+
+Garis lurus melintasi apa pun yang ada di antaranya. Di Sumba (ledger L53):
+
+- **Laut.** Praisalura, di Kecamatan Karera, adalah satu-satunya desa yang titiknya tidak berada di pulau utama:
+  wilayahnya berupa pulau-pulau kecil di lepas pantai selatan. Garisnya ke puskesmas terdekat, Nggongi, membentang
+  7,0 km di atas laut.
+- **Sungai.** 130 dari 470 garis ke puskesmas melintasi sungai yang terpetakan di OpenStreetMap. Bab 4 menemukan 106
+  titik tempat jalan menyeberangi sungai tanpa jembatan yang terpetakan.
+- **Jalan.** Garis lurus sama sekali tidak mengikuti jalan. Bab 6 mengukur perjalanan di sepanjang jaringan jalan
+  dari Bab 3, dan selisihnya adalah inti Bagian II.
+
+![Praisalura: garis lurus ke Puskesmas Nggongi melintasi laut.](images/05-sea.png){fig-alt="Tampilan dekat sebuah pulau kecil di selatan Sumba dengan garis dari titik desanya melintasi laut ke sebuah puskesmas di pulau utama."}
+
+## 6. Pemeriksaan: puskesmas terdekat yang sama menurut kedua tool
+
+**Distance to nearest hub** membandingkan jarak; **Voronoi polygons** menggambar batas di tempat jaraknya sama. Jika
+keduanya benar, setiap titik desa terletak di sel puskesmas yang ditemukan oleh tool hub.
+
+1. Jalankan **Distance to nearest hub (points)** dengan pengaturan yang sama seperti di bagian 2: hasilnya titik-titik
+   desa dengan `HubName` dan `HubDist`, kali ini sebagai titik.
+2. **Vector general > Join attributes by location**: Join to features in hasil langkah 1, dengan fitur yang
+   **are within** `voronoi_puskesmas`, Fields to add `kode` dan `nama`, Join type **Take attributes of the first
+   matching feature only (one-to-one)**, Joined field prefix `voronoi_`.
+3. Buka tabel atribut **Joined layer** dan filter dengan `"HubName" <> "voronoi_kode"`.
+
+![Tabel hasil join yang difilter ke desa-desa tempat kedua tool memberikan hasil berbeda: tidak satu pun dari 470.](images/05-check.png){fig-alt="Tabel atribut dengan kolom desa, kecamatan, kabupaten, wp_sum, HubName, HubDist, voronoi_kode, dan voronoi_nama, tanpa baris."}
+
+Tidak ada baris yang tersisa: untuk ke-470 desa, kedua tool menyebut puskesmas yang sama (ledger L54). `HubName`
+berupa teks dan `kode` berupa angka; QGIS membandingkan keduanya sebagai nilai, dan setiap pasangan cocok. Jika masih
+ada baris yang tersisa, periksa apakah Voronoi memakai buffer region 20%, dan apakah field hub-nya `kode`, bukan
+`nama`.
+
+## Checkpoint
+
+Anda siap untuk Bab 6 bila semua hal ini benar:
+
+1. `sumba.gpkg` memuat `desa_points` (470 titik, masing-masing di dalam desanya, dengan `wp_sum`) dan
+   `voronoi_puskesmas` (60 sel yang menutupi pulau).
+2. Garis lurus dari desa ke puskesmas terdekat memiliki median 4,15 km dan maksimum 16,03 km.
+3. Anda dapat menyebutkan berapa banyak penduduk yang tinggal di luar 5 km menurut titik desa (308.788) dan menurut
+   sel (261.587), dan mengapa keduanya berbeda.
+4. Filter `"HubName" <> "voronoi_kode"` pada layer hasil join tidak menampilkan baris.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Sebagian titik desa berada di luar desanya | yang dipakai **Centroids** | pakai **Point on surface** |
+| Dua desa memiliki puskesmas terdekat `TANARARA`, dan pemeriksaan gagal untuk sebagian desa | field hub-nya `nama`, yang tidak unik | pakai `kode` |
+| `HubDist` dalam meter, ribuan kali terlalu besar | Measurement unit dibiarkan pada Meters | jalankan lagi dengan Kilometers |
+| Sebagian titik desa tidak memiliki `voronoi_kode` | buffer region Voronoi 0 atau 10% | jalankan **Voronoi polygons** lagi dengan 20 |
+| Sebuah tool menolak **Hub distance** dengan "invalid geometry" | sepuluh garis dengan panjang 0 bukan garis yang valid | pakai versi titik dari tool itu, atau `desa_points`, sebagai input |
+| Penduduk di luar 5 km menurut buffer berselisih sekitar 3.000 dari tabel | jumlah segmen buffer berbeda | biarkan **Segments** pada 5; dengan 16 hasilnya 258.233 |
+
+## Selanjutnya
+
+Garis lurus menyatakan seberapa jauh, bukan seberapa lama. Bab 6 memberi kecepatan untuk setiap kelas jalan, mencari
+rute tercepat dari satu desa ke puskesmasnya di sepanjang jaringan dari Bab 3, dan menggambar wilayah yang dijangkau
+sebuah puskesmas dalam 30, 60, dan 120 menit.

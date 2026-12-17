@@ -1,0 +1,296 @@
+---
+title: "Bab 16: Peta dan laporan untuk pengambil keputusan"
+glance:
+  build: "`sumba/package/`: hasil-hasil di `sumba_results.gpkg` beserta style-nya, raster dan kedua model di sampingnya, dan `sumba_results.qgz` dengan peta bivariat pulau ini dan atlas dengan satu halaman dan satu grafik untuk setiap kecamatan, diekspor ke PDF"
+  needs: "`kecamatan_reach`, `desa_reach`, `over_puskesmas_wet.tif`, `time_remote.tif`, dan `time_other.tif` dari Bab 10; `friction_dry.tif` dan `friction_wet.tif` dari Bab 9; `pustu_limit` (Bab 13); `pustu_upgrade.model3` (Bab 13) dan `puskesmas_loss.model3` (Bab 15)"
+  time: "sekitar 2,5 jam"
+  level: "menengah; Bab 1 sampai 15 sudah selesai"
+translated-from: 8c404cdaaa08
+---
+
+# Bab 16: Peta dan laporan untuk pengambil keputusan
+
+Lima belas bab menghasilkan angka. Seorang bupati, kepala dinas kesehatan, atau perencana di Bappeda tidak akan
+membuka QGIS untuk membacanya. Bab ini mengubah angka-angka itu menjadi tiga hal bagi para pembaca tersebut:
+
+- **satu peta pulau** yang menjawab satu pertanyaan: di mana puskesmas dan rumah sakit sama-sama tidak terjangkau?
+- **sebuah atlas**: satu halaman untuk setiap kecamatan dari 45 kecamatan, dengan petanya, angka-angkanya, dan grafik
+  desanya, dalam satu PDF;
+- **sebuah paket**: satu folder berisi data, style, model, dan proyek, yang bisa dibuka orang lain di komputer lain
+  dan dijalankan ulang.
+
+Bab ini diakhiri dengan pemeriksaan seluruh tutorial: paket dipindahkan ke folder lain, lalu model-modelnya
+dijalankan dari sana, dan memberi angka-angka Bab 13 dan 15.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- mengumpulkan semua yang diperlukan sebuah laporan ke dalam satu folder dengan **Package layers**, dan menyimpan
+  proyek dengan path relatif;
+- membuat peta bivariat: dua variabel, masing-masing tiga kelas, sembilan warna, dan legenda yang dibuat dari grid;
+- menata halaman peta di **Layout Designer**: peta, legenda, skala batang, sumber;
+- membuat atlas: satu halaman untuk setiap fitur, teks yang berubah sesuai halaman, dan item **Chart**;
+- memeriksa bahwa sebuah paket berfungsi di tempat lain.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 1 sampai 15 dan buka `sumba/sumba.qgz`.
+
+## 1. Satu folder untuk laporan
+
+Sejauh ini setiap layer berada di `sumba/sumba.gpkg` atau `sumba/data/`, di samping ratusan langkah antara. Sebuah
+laporan hanya memerlukan hasilnya. Kumpulkan hasil-hasil itu lebih dulu, dan susun laporan dari salinan yang
+terkumpul: dengan begitu, apa pun yang ditampilkan laporan, ada di dalam folder itu.
+
+1. **Processing Toolbox > Database > Package layers**. **Input layers**: `kecamatan_reach`, `desa_reach`,
+   `kecamatan`, `kabupaten`, `puskesmas`, `puskesmas_remote`, `puskesmas_other`, `hospitals`, `pustu_limit`, dan
+   `rivers`. **Destination GeoPackage**: `sumba/package/sumba_results.gpkg`. Centang **Save layer styles into
+   GeoPackage**: setiap layer lalu mempertahankan tampilannya saat ini, dan terbuka dengan tampilan itu di proyek lain.
+
+![Package layers: sepuluh layer ke dalam satu GeoPackage, beserta style-nya.](images/16-package.png){fig-alt="Dialog Package layers. Input layers: 10 inputs selected. Dicentang: Overwrite existing GeoPackage, Save layer styles into GeoPackage, dan Save layer metadata into GeoPackage; tidak dicentang: Save only selected features dan Export related layers following relations defined in the project. Extent tidak diatur, Destination CRS kosong, dan Destination GeoPackage berupa path yang berakhir dengan sumba, package, sumba_results.gpkg."}
+
+2. **Package layers** hanya menerima layer vektor (ledger L126). Salin raster-rasternya dengan pengelola file ke
+   `sumba/package/rasters/`: `friction_dry.tif`, `friction_wet.tif`, `over_puskesmas.tif`, `over_puskesmas_wet.tif`,
+   `over_puskesmas_wet_grown.tif` (Bab 10, bagian 3), `time_remote.tif`, `time_other.tif`, dan
+   `sumba_population_2025.tif`.
+3. Salin `sumba/pustu_upgrade.model3` dan `sumba/puskesmas_loss.model3` ke `sumba/package/models/`.
+
+Folder itu berisi 7,2 MB GeoPackage dan 76,0 MB secara keseluruhan, sebagian besar berupa raster (ledger L126).
+Sekarang **Project > New**, lalu seret kesepuluh layer dari `sumba_results.gpkg` di **Browser** ke proyek baru, dan
+kedelapan raster dari `rasters/`. Atur CRS proyek ke EPSG:9490 dan simpan proyek sebagai
+`sumba/package/sumba_results.qgz`. Mulai dari sini, bab ini bekerja di proyek tersebut.
+
+## 2. Peta dengan dua pertanyaan
+
+Bab 10 menghitung, untuk setiap kecamatan, penduduk di luar batas waktu puskesmas dan di luar 2 jam dari rumah sakit.
+Peta salah satunya saja menyembunyikan yang lain. Kecamatan tempat banyak penduduk berada di luar batas waktu
+puskesmas tetapi rumah sakitnya dekat memerlukan penanganan yang berbeda dari kecamatan tempat keduanya jauh. Peta
+**bivariat** menampilkan dua variabel sekaligus: setiap variabel dalam tiga kelas, dan satu warna untuk setiap
+pasangan dari sembilan pasangan. Panduan Joshua Stevens untuk peta semacam ini memakai tiga kelas untuk setiap
+variabel (ledger L127).
+
+Kedua variabel itu, pada musim hujan, sebagai persentase dari penduduk kecamatan. Pada `kecamatan_reach`, lima kali
+**Field Calculator**:
+
+| Field | Tipe | Ekspresi |
+|---|---|---|
+| `share_pk` | Decimal number | `100 * "out_pk_wet_sum" / "pop_sum"` |
+| `share_rs` | Decimal number | `100 * "out_rs_wet_sum" / "pop_sum"` |
+| `class_pk` | Whole number | `CASE WHEN "share_pk" < 1 THEN 1 WHEN "share_pk" < 5 THEN 2 ELSE 3 END` |
+| `class_rs` | Whole number | sama, dengan `"share_rs"` |
+| `bivar` | Text | `to_string("class_pk") \|\| '-' \|\| to_string("class_rs")` |
+
+Batas kelas, 1% dan 5%, adalah sebuah pilihan, bukan standar. Pembagian menjadi tiga bagian sama banyak menurut
+peringkat tidak akan berhasil di sini: 17 dari 45 kecamatan tidak memiliki seorang pun di luar batas waktu puskesmas
+bahkan pada musim hujan, dan 15 tidak memiliki seorang pun di luar 2 jam dari rumah sakit (ledger L124), sehingga
+sepertiga terbawah hanya akan berisi nol. Di bawah 1%, 1 sampai 5%, dan 5% atau lebih mudah dibaca di peta.
+
+![kecamatan_reach diurutkan menurut share_pk, dengan kelas-kelasnya.](images/16-classes.png){fig-alt="Tabel atribut kecamatan_reach, diurutkan menurut share_pk dari yang terbesar. Kolom kecamatan, kabupaten, pop_sum, out_pk_wet_sum, out_rs_wet_sum, share_pk, share_rs, class_pk, class_rs, dan bivar. Di bagian atas Kambata Mapambuhang dengan share_pk 15.8 dan share_rs 22.7, kelas 3-3, lalu Pinu Pahar 13.6 dan 67.0, Matawai La Pawu 9.3 dan 12.9, Ngadu Ngala 5.6 dan 8.0, semuanya 3-3; Karera 5.2 dan 4.4, 3-2; lalu Rindi, Katala Hamu Lingu, dan Paberiwai di 2-3, semuanya di Sumba Timur."}
+
+Di **Symbology**, pilih **Categorized** pada `bivar`, klik **Classify**, dan beri kesembilan nilai warna-warna ini:
+
+| `bivar` | Warna | | `bivar` | Warna | | `bivar` | Warna |
+|---|---|---|---|---|---|---|---|
+| `1-3` | `#c05096` | | `2-3` | `#894a8e` | | `3-3` | `#403b7b` |
+| `1-2` | `#dea5c8` | | `2-2` | `#9e98be` | | `3-2` | `#4a7aa4` |
+| `1-1` | `#e8e8e8` | | `2-1` | `#a5d6dc` | | `3-1` | `#4dacbe` |
+
+Persentase puskesmas membentang dari kiri ke kanan, dari abu-abu ke teal, persentase rumah sakit dari bawah ke atas,
+dari abu-abu ke magenta, dan setiap sel memadukan keduanya (setiap kanal warna dari keduanya dikalikan, lalu dibagi
+232: `qgis/layout_ch16.py`). Rendah untuk keduanya berwarna abu-abu muda, tinggi untuk keduanya biru tua.
+
+![kecamatan_reach dalam sembilan kelasnya, di jendela peta.](images/16-map.png){fig-alt="QGIS dengan kecamatan_reach di jendela peta dalam sembilan warna, CRS proyek EPSG:9490. Bagian barat pulau dan sebagian besar bagian utara berwarna abu-abu muda; kecamatan berwarna merah muda di tengah dan timur; empat kecamatan biru tua dan beberapa ungu di selatan Sumba Timur; satu kecamatan teal muda di pantai timur laut. Di panel Layers, kecamatan_reach dan kabupaten berada di atas, dan bivar_legend terbuka menampilkan sembilan kelasnya, dari puskesmas under 1%, hospital under 1% sampai puskesmas 5% or more, hospital 5% or more."}
+
+Sebaran ke-45 kecamatan (ledger L124):
+
+| | Puskesmas di bawah 1% | 1 sampai 5% | 5% atau lebih |
+|---|---|---|---|
+| **Rumah sakit 5% atau lebih** | 2 | 4 | 4 |
+| **Rumah sakit 1 sampai 5%** | 6 | 1 | 1 |
+| **Rumah sakit di bawah 1%** | 26 | 1 | 0 |
+
+Empat kecamatan yang tinggi pada keduanya adalah Kambata Mapambuhang, Pinu Pahar, Matawai La Pawu, dan Ngadu Ngala,
+semuanya di Sumba Timur. Dan ada satu kecamatan yang akan terlewatkan bila hanya memakai peta puskesmas: Tabundung,
+tempat 0,6% penduduk berada di luar batas waktu puskesmas dan 30,5% di luar 2 jam dari rumah sakit.
+
+**Legenda.** Daftar sembilan warna tidak menunjukkan kedua arah itu. Gambarlah legenda sebagai grid 3 x 3 dengan
+warna-warna yang sama:
+
+1. **Vector creation > Create grid**: **Grid type** Rectangle (Polygon), **Grid extent** `0,30000,8800000,8830000
+   [EPSG:9490]`, **Horizontal spacing** dan **Vertical spacing** 10000, **Grid CRS** EPSG:9490. Tempatnya sengaja
+   jauh di tengah laut: tempat itu tidak pernah masuk ke peta pulau. Simpan ke `sumba_results.gpkg` sebagai
+   `bivar_legend`.
+2. **Field Calculator** pada `bivar_legend`: `class_pk` sebagai `1 + floor((x(centroid(@geometry)) - 0) / 10000)`,
+   `class_rs` sebagai `1 + floor((y(centroid(@geometry)) - 8800000) / 10000)`, dan `bivar` seperti di atas.
+3. **Copy Style** dari `kecamatan_reach` dan **Paste Style** pada `bivar_legend` (klik kanan > **Styles**).
+
+Setiap sel sekarang memiliki warna pasangannya: kolom memberi kelas puskesmas, baris memberi kelas rumah sakit.
+
+## 3. Halaman peta
+
+**Project > New Print Layout**, dengan nama `bivariate`. Di **Layout > Page Properties**, A4, **Landscape**. Lalu,
+dari menu **Add Item**:
+
+1. **Add Map**, digambar menutupi sebagian besar halaman. Di **Item Properties**-nya, **Layers**: centang **Lock
+   layers** setelah hanya menampilkan `kecamatan_reach` dan `kabupaten`, agar perubahan di jendela peta nanti tidak
+   mengubah halaman.
+2. **Add Map** lagi, berukuran kecil, di sebelah kanan: tampilkan hanya `bivar_legend`, zoom ke grid (**Set Map
+   Extent to Match Main Canvas Extent** setelah jendela peta di-zoom ke layer itu), **Lock layers**. Inilah
+   legendanya.
+3. **Add Label** untuk judul, untuk nama sumbu di samping grid (`Hospital: beyond 2 hours`, `Puskesmas: beyond
+   the limit`), untuk nama kelas, dan untuk sumber.
+4. **Add Scale Bar**, dihubungkan ke peta pertama, dalam kilometer.
+
+Sumber menyebutkan asal setiap bagian: penduduk dari WorldPop 2025, puskesmas dari KMK 1690/2024, rumah sakit dari
+SIRS, jalan dan sungai dari OpenStreetMap, waktu tempuh dari tutorial ini, dan bahwa musim hujan adalah sebuah
+skenario (Bab 9). **Layout > Export as Image** dan **Export as PDF**:
+
+![Peta bivariat, diekspor dari layout: kecamatan menurut persentase penduduknya yang berada di luar batas waktu puskesmas dan di luar 2 jam dari rumah sakit, musim hujan.](images/16-bivariate.png){fig-alt="Halaman A4 lanskap. Judul: Where both the puskesmas and the hospital are out of reach in the rainy season. Peta Sumba: bagian barat dan utara berwarna abu-abu muda; di tengah dan selatan Sumba Timur, kecamatan berwarna merah muda, ungu, dan biru tua, dengan empat kecamatan biru tua di tenggara. Di sebelah kanan, grid warna 3 x 3, berlabel Hospital: beyond 2 hours pada sumbu vertikal dan Puskesmas: beyond the limit pada sumbu horizontal, masing-masing dengan under 1%, 1 to 5%, 5% or more. Skala batang 60 km dan sumber di bagian bawah."}
+
+![Layout bivariat di Layout Designer.](images/16-layout.png){fig-alt="Layout Designer dengan layout bivariate pada halaman A4 lanskap: judul, subjudul, peta Sumba dalam sembilan warna dengan skala batang 60 km, grid warna 3 x 3 di kanan dengan label baris dan kolomnya serta kedua nama sumbu, penjelasan singkat di bawahnya, dan sumber di bagian bawah. Di sebelah kanan, panel Items mencantumkan label, skala batang, dan peta, dan panel Layout menampilkan Reference map Map 1 dan Export resolution 300 dpi."}
+
+## 4. Atlas: satu halaman untuk setiap kecamatan
+
+Peta pulau menunjukkan ke mana harus melihat. Atlas memberi setiap kecamatan halamannya sendiri, untuk camat dan
+puskesmas di sana.
+
+**Layer grafiknya lebih dulu.** Halaman itu akan memuat grafik batang desa-desa di kecamatan tersebut. Item **Chart**
+dapat mempertahankan hanya fitur yang berpotongan dengan kecamatan halaman itu, tetapi sebuah desa juga berpotongan
+dengan tetangganya, di sepanjang batas yang mereka miliki bersama: bila dihitung begitu, 470 desa akan muncul 1.088
+kali di 45 halaman, dan halaman Pinu Pahar memuat 12 desa, bukan 6 (ledger L125). Sebuah titik di dalam setiap desa
+tidak menyentuh apa pun selain kecamatannya sendiri:
+
+1. **Vector geometry > Point on surface** pada `desa_reach`, disimpan ke `sumba_results.gpkg` sebagai
+   `desa_points_reach`.
+2. **Field Calculator** padanya, dua field **Decimal number**: `desa_share_pk` sebagai `100 * "out_pk_wet_sum" /
+   "wp_sum"`, dan `desa_share_rs` sebagai `100 * "out_rs_wet_sum" / "wp_sum"`.
+
+Nama field itu penting. `out_rs_wet_sum` adalah field `desa_reach` dan juga `kecamatan_reach`, layer atlas. Dengan
+`100 * "out_rs_wet_sum" / "wp_sum"` diketik sebagai nilai grafik, batang rumah sakit di halaman Pinu Pahar sama
+sekali tidak tergambar; dengan `"desa_share_rs"`, angka yang sama dengan nama yang hanya dimiliki desa, batang itu
+menggambarkan persentase desa (ledger L125). Beri field grafik nama yang tidak dimiliki `kecamatan_reach`.
+
+**Layout.** **Project > New Print Layout**, `kecamatan`, A4 **Portrait**.
+
+1. **Atlas > Atlas Settings**: centang **Generate an atlas**; **Coverage layer** `kecamatan_reach`; **Page name**
+   `"kecamatan"`; **Sort by** `"kabupaten" || ' ' || "kecamatan"`.
+2. **Add Map** di setengah bagian atas halaman. **Item Properties**: centang **Controlled by Atlas**, **Margin around
+   feature** 15%. Layer-layernya: `puskesmas`, `hospitals`, `kecamatan`, dan `over_puskesmas_wet_grown`. Beri raster
+   itu style **Singleband pseudocolor**, **Interpolation** Discrete, dua kelas: sampai 0 transparan penuh, di atas 0
+   merah: sel-sel di luar batas waktu pada musim hujan. Beri `kecamatan` simbologi **Rule-based**: aturan
+   `"kec_kemendagri" = attribute(@atlas_feature, 'kec_kemendagri')` dengan garis tepi hitam tebal tanpa isian, dan
+   aturan **ELSE** dengan isian putih pada opasitas 70%, agar kecamatan tetangga memudar.
+3. **Add Scale Bar**, dihubungkan ke peta. Setiap halaman memiliki skalanya sendiri, jadi di **Segments**-nya atur
+   **Fit segment width**, 2 segmen ke kanan, lebar 15 sampai 30 mm: skala batang itu lalu memilih kilometer yang
+   bulat untuk setiap halaman.
+4. **Add Label** untuk judul: `Kecamatan [% title("kecamatan") %], Kabupaten [% "kabupaten" %]`. Teks di antara
+   `[%` dan `%]` adalah ekspresi, yang dihitung untuk setiap halaman.
+5. **Add Label** untuk angka-angkanya:
+
+   ```
+   People (WorldPop 2025): [% format_number("pop_sum", 0) %]
+   Beyond the puskesmas limit, dry season: [% format_number("out_pk_sum", 0) %] ([% format_number(100 * "out_pk_sum" / "pop_sum", 1) %]%)
+   Beyond the puskesmas limit, rainy season: [% format_number("out_pk_wet_sum", 0) %] ([% format_number(100 * "out_pk_wet_sum" / "pop_sum", 1) %]%)
+   Beyond 2 hours of a hospital, dry season: [% format_number("out_rs_sum", 0) %] ([% format_number(100 * "out_rs_sum" / "pop_sum", 1) %]%)
+   Beyond 2 hours of a hospital, rainy season: [% format_number("out_rs_wet_sum", 0) %] ([% format_number(100 * "out_rs_wet_sum" / "pop_sum", 1) %]%)
+   ```
+
+6. **Add Item > Add Chart**, di bagian bawah halaman. Di **Item Properties**-nya: **Chart type** Bar chart, centang
+   **Flip axes** agar nama-nama desa tersusun dari atas ke bawah, dan di bawah **Data Source** atur **Layer**
+   `desa_points_reach`, **Sort by** `desa`. Tambahkan dua seri dengan tombol plus hijau; untuk masing-masing,
+   **Modify Series…** mengatur ekspresi **X-axis** dan **Y-axis**-nya: `puskesmas` dengan `"desa"` dan
+   `"desa_share_pk"`, `hospital` dengan `"desa"` dan `"desa_share_rs"`. Centang **Use only features intersecting
+   atlas feature**. **Modify Chart Properties…** mengatur sumbu nilai dari 0 sampai 100 dan warna kedua seri: teal
+   `#4dacbe` dan magenta `#c05096` dari peta.
+7. **Add Label** untuk halaman-halaman yang grafiknya tidak menampilkan apa pun:
+   `[% if("out_pk_wet_sum" + "out_rs_wet_sum" < 0.5, 'No one in this kecamatan lives beyond either limit, even in the rainy season.', '') %]`.
+   Label ini muncul di 15 dari 45 halaman (ledger L125).
+
+![Atlas di Layout Designer, pada halaman Pinu Pahar, dengan panel Atlas terbuka.](images/16-atlas.png){fig-alt="Layout Designer dengan pratinjau atlas aktif, pada halaman 41: PINU PAHAR. Halaman itu menampilkan judul Kecamatan Pinu Pahar, Kabupaten Sumba Timur, peta kecamatan dengan sel-sel merah dan skala batang 4 km, lima baris angka, dan grafik batang enam desa. Di sebelah kanan, panel Atlas: Generate an atlas dicentang, Coverage layer kecamatan_reach, Page name kecamatan, Sort by kabupaten dan kecamatan yang digabung, Output filename expression kecamatan_ dan kec_kemendagri."}
+
+![Item Chart terpilih, dan pengaturannya di Item Properties.](images/16-chart.png){fig-alt="Halaman yang sama dengan grafik terpilih, dikelilingi handle-nya. Item Properties untuk Chart: Chart type Bar chart, tombol Modify Chart Properties, Flip axes dicentang; Data Source: Layer desa_points_reach, Sort by desa dicentang, dan daftar seri dengan puskesmas dan hospital."}
+
+**Atlas > Preview Atlas**, dan tanda panah menelusuri halaman demi halaman. **Atlas > Export Atlas as PDF** menulis
+ke-45 halaman ke dalam satu file:
+
+![Halaman Pinu Pahar, diekspor dari atlas.](images/16-page.png){fig-alt="Halaman A4 potret berjudul Kecamatan Pinu Pahar, Kabupaten Sumba Timur. Peta kecamatan dengan garis tepi hitam tebal: sebagian besar bagian utara dan timurnya merah, sel-sel di luar batas waktu puskesmas pada musim hujan; kecamatan tetangganya memudar. Di bawahnya, lima baris: People 6,720; beyond the puskesmas limit 43 (0.6%) pada musim kemarau dan 916 (13.6%) pada musim hujan; beyond 2 hours of a hospital 43 (0.6%) pada musim kemarau dan 4,500 (67.0%) pada musim hujan. Lalu grafik batang enam desa, masing-masing dengan satu batang teal dan satu magenta: Tawui, Wahang, dan Wangga Mbewa memiliki batang magenta hampir 100; Wangga Mbewa batang teal sekitar 92; Lailunggi 17 dan 49; Mahaniwa dan Ramuk batang pendek."}
+
+Di halaman Pinu Pahar, keenam desa mengungkapkan apa yang disembunyikan angka 67,0% kecamatan itu: di tiga desa,
+Tawui, Wahang, dan Wangga Mbewa, hampir semua penduduk berada lebih dari 2 jam dari rumah sakit pada musim hujan,
+sedangkan di Ramuk dan Mahaniwa hanya 3% atau kurang (ledger L125).
+
+Angka-angka di halaman berasal dari tabel yang sama dengan angka Bab 10, demikian pula grafiknya: di setiap halaman,
+desa-desa berjumlah sama dengan kecamatannya, dan seluruh halaman berjumlah 824.807,2 jiwa, jumlah `kecamatan_reach`
+(ledger L124, L125).
+
+## 5. Pemeriksaan: paket di tempat lain
+
+Paket yang hanya berfungsi di komputer pembuatnya bukanlah paket. Di **Project > Properties > General**, atur **Save
+paths** ke **Relative** lalu simpan. Kemudian salin seluruh folder `sumba/package/` ke tempat lain, ke folder lain
+atau komputer lain, dan buka `sumba_results.qgz` dari sana:
+
+- setiap layer terbuka, tidak ada yang sumbernya rusak; kedua layout ada, dan atlasnya memiliki 45 halaman (ledger
+  L126);
+- buka `models/pustu_upgrade.model3` (**Processing Toolbox**, tombol **Models**, **Open Existing Model**) dan
+  jalankan seperti di Bab 13, bagian 7: **Candidate** Pustu Kawatu yang diekstrak dari `pustu_limit`
+  (`"osm_id" = 2264514255`), **Friction** `friction_dry`, **Seconds past the limit now** `over_puskesmas`, **Limit
+  for the candidate, seconds** 7200, **Population** `sumba_population_2025`. `beyond` kandidat itu 760,2, angka
+  Bab 13 (ledger L126);
+- buka `models/puskesmas_loss.model3` dan jalankan seperti di Bab 15, bagian 3, tetapi dengan Kataka yang diekstrak
+  dari `puskesmas_remote` (`"nama" = 'KATAKA'`) sebagai **Lost puskesmas**: 878,8, angka Bab 15 (ledger L126).
+
+Bila sebuah layer menampilkan tanda peringatan merah di panel **Layers**, path-nya tersimpan secara lengkap: atur
+**Save paths** ke **Relative**, simpan lagi di folder paket, dan salin lagi.
+
+## 6. Daftar periksa akhir
+
+Setiap bab diakhiri dengan pemeriksaan terhadap sesuatu di luar bab itu. Bersama-sama, pemeriksaan itulah alasan untuk
+memercayai laporan ini:
+
+| Bab | Yang diperiksa | Hasil | Ledger |
+|---|---|---|---|
+| 1 | Luas pulau dibandingkan dengan BPS | 10.900,75 km² pada elipsoid, BPS 10.899,42 | L12, L20 |
+| 2 | Puskesmas per kabupaten dibandingkan dengan KMK dan BPS | 10, 16, 10, 24: sama | L7, L28 |
+| 3 | Kepingan jaringan terbesar menurut GRASS dibandingkan dengan area layanan dari tool bawaan | 9.605,7 km dan 9.605,9 km | L36 |
+| 4 | Penduduk dibandingkan dengan BPS; desa dibandingkan dengan kabupaten | WorldPop 0,970 dari BPS; jumlah desa tepat sama | L13, L41, L47 |
+| 5 | Pusat terdekat dibandingkan dengan sel Voronoi | puskesmas yang sama untuk ke-470 desa | L54 |
+| 6 | Waktu sebuah rute dibandingkan dengan panjang / kecepatan secara manual | 29,50 dan 29,52 menit | L63 |
+| 7 | Waktu jaringan GRASS dibandingkan dengan Bab 6 | selisih kurang dari setengah detik untuk 466 desa | L72 |
+| 8 | Medan datar; **r.cost** dibandingkan dengan skrip | tepat di sepanjang baris dan diagonal; selisih 0,0000 detik pada 90.597 sel | L80 |
+| 9 | Desa di tepi jalan dibandingkan dengan Bab 7; sungai yang tertutup | tidak pernah lebih lama untuk ke-52 desa; garis yang utuh menahan | L83, L86 |
+| 10 | Di luar batas, dalam batas, dan tanpa waktu tempuh dibandingkan dengan grid | keempatnya berjumlah 825.475,6 | L92, L97 |
+| 11 | Empat cara menuju total kabupaten | sama sampai digit terakhir | L102 |
+| 12 | Waktu tempuh kita dibandingkan dengan Weiss dkk. 2020 | selisih dipetakan; di bawah 5 menit di setiap kecamatan setelah dua perubahan | L111 |
+| 13 | Model dibandingkan dengan langkah-langkahnya | 760,2036 secara manual, 760,2 dari model | L116 |
+| 14 | Putaran terakhir dihitung dari awal | sama di setiap sel; 697,6213 dengan kedua cara | L119 |
+| 15 | Model kehilangan tanpa ada yang hilang, dan secara manual | 807,5, hitungan Bab 10; 878,8196 secara manual, 878,8 dari model | L121 |
+| 16 | Paket dipindahkan, model dijalankan dari sana | 760,2 dan 878,8 lagi | L126 |
+
+Ada dua hal yang tidak dapat dilakukan pemeriksaan-pemeriksaan itu. Pemeriksaan tidak dapat menyatakan bahwa datanya
+benar: OpenStreetMap memuat jalan yang tidak ada dan melewatkan sebagian jalan yang ada, puskesmas yang ditempatkan
+dari nama tempat di Bab 2 berada di lokasi nama itu, dan WorldPop menyebarkan penduduk dengan sebuah model. Dan
+pemeriksaan tidak dapat menyatakan bahwa skenarionya akan terjadi: musim hujan di Bab 9 dan kehilangan di Bab 15
+adalah pengandaian. Cantumkan keduanya di setiap halaman yang keluar dari folder ini; baris sumber di bagian 3 sudah
+melakukannya.
+
+## Checkpoint
+
+Anda telah menyelesaikan tutorial ini bila semua hal ini benar:
+
+1. `sumba/package/` berisi `sumba_results.gpkg`, `rasters/`, `models/`, dan `sumba_results.qgz`.
+2. Peta bivariat menampilkan Kambata Mapambuhang, Pinu Pahar, Matawai La Pawu, dan Ngadu Ngala dalam warna biru tua.
+3. PDF atlas memiliki 45 halaman, dan grafik Pinu Pahar menampilkan keenam desanya.
+4. Salinan folder itu, yang dibuka di tempat lain, tidak memiliki layer yang rusak dan memberi 760,2 dari model Bab 13.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Sebuah layer dari paket terbuka berwarna abu-abu atau dengan warna acak | **Save layer styles into GeoPackage** tidak dicentang | jalankan **Package layers** lagi dengan opsi itu dicentang |
+| Grafik menampilkan desa dari kecamatan sebelah | grafik membaca `desa_reach`, poligon yang menyentuh tetangganya | baca `desa_points_reach` |
+| Batang grafik semuanya sama, semuanya penuh, atau tidak muncul | ekspresi **Y** memakai nama field yang juga dimiliki `kecamatan_reach` | pakai `desa_share_pk` dan `desa_share_rs` |
+| Judul menampilkan `[% title("kecamatan") %]` sebagai teks | ekspresinya mengandung galat, misalnya fungsi yang tidak dimiliki QGIS | **Insert/Edit Expression** pada label menampilkan galatnya |
+| Setiap halaman atlas menampilkan seluruh pulau | **Controlled by Atlas** tidak dicentang pada peta | centang opsi itu |
+| Layer rusak setelah folder dipindahkan | path tersimpan secara lengkap | **Save paths** Relative, simpan, salin lagi |
+
+## Selanjutnya
+
+Ini bab terakhir. Paket inilah yang Anda serahkan: sebuah peta untuk rapat, sebuah atlas untuk setiap kecamatan, dan
+sebuah folder tempat siapa pun dapat melihat, dan menjalankan ulang, bagaimana setiap angka dibuat.

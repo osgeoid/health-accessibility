@@ -1,74 +1,102 @@
-# Templat tutorial
+# QGIS Menengah: Aksesibilitas Kesehatan
 
-Titik awal untuk tutorial dari [OSGeo Indonesia](https://osgeo.id/): situs web dwibahasa (Bahasa Indonesia
-dan bahasa Inggris) berisi bab-bab berupa notebook Jupyter atau halaman biasa, dengan gaya osgeo.id, dan
-diterbitkan melalui GitHub Pages. Penulis cukup menulis bab; templat mengurus menu, pengalih bahasa,
-kotak-kotak, pemeriksaan, dan penerbitan.
+Tutorial dari [OSGeo Indonesia](https://osgeo.id/): kursus QGIS tingkat menengah, dari awal sampai akhir, tentang
+satu pertanyaan nyata. **Siapa di Sumba yang tinggal terlalu jauh dari puskesmas atau rumah sakit, pada musim
+kemarau dan musim hujan, dan di mana satu puskesmas tambahan paling membantu?** Pembaca mengukur waktu tempuh lewat
+jalan, dengan berjalan kaki, dan gabungan keduanya, menghitung penduduk yang berada di luar batas waktu, memeriksa
+hasilnya dengan sumber independen, memodelkan di mana satu puskesmas tambahan paling membantu dan kehilangan mana yang
+paling merugikan, dan mengakhirinya dengan peta, atlas, dan paket untuk pengambil keputusan. Tanpa plugin: hanya yang
+dipasang oleh QGIS, termasuk tool GRASS-nya.
+English: [README.md](README.md).
 
-English: [README.md](README.md). Lihat contohnya: [osgeo.id/tutorial-template](https://osgeo.id/tutorial-template/).
+**Baca di [osgeo.id/health-accessibility](https://osgeo.id/health-accessibility/)**, dalam bahasa Inggris atau
+bahasa Indonesia.
 
-## Memulai sebuah tutorial
+**Kedua edisi sudah lengkap**: 16 bab dalam enam bagian, 45 menit sampai 2,5 jam per bab, sekitar 21 jam seluruhnya.
+Edisi bahasa Indonesia diterjemahkan dari edisi bahasa Inggris dan sedang ditinjau. Setiap bab dimulai dari tempat bab
+sebelumnya berakhir:
 
-1. Di GitHub, pilih **Use this template > Create a new repository** (di organisasi osgeoid atau akun Anda sendiri).
-2. Clone repositorinya, lalu siapkan sekali saja:
+| Bagian | | Bab | English |
+|---|---|---|---|
+| I. Pertanyaan dan data | 1 | Pertanyaan dan proyeknya | [The question and the project](en/01-question-and-project.qmd) |
+|  | 2 | Fasilitas kesehatan | [Health facilities](en/02-health-facilities.qmd) |
+|  | 3 | Jaringan jalan yang bisa dipakai | [A road network that works](en/03-road-network.qmd) |
+|  | 4 | Penduduk, medan, dan sungai | [People, terrain and rivers](en/04-people-terrain-rivers.qmd) |
+| II. Jarak dan waktu tempuh | 5 | Jarak garis lurus dan wilayah layanan | [Straight-line distance and catchments](en/05-straight-line-distance.qmd) |
+|  | 6 | Perjalanan lewat jalan | [Travel on roads](en/06-travel-on-roads.qmd) |
+|  | 7 | Setiap desa ke fasilitas terdekatnya | [Every village to its nearest facility](en/07-nearest-facility.qmd) |
+|  | 8 | Berjalan kaki di luar jalan | [Walking off the road](en/08-walking-off-road.qmd) |
+|  | 9 | Kendaraan dan jalan kaki sekaligus, serta musim hujan | [Road and foot together, and the rainy season](en/09-road-and-foot.qmd) |
+| III. Siapa yang tidak terjangkau | 10 | Siapa yang tidak terjangkau | [Who is out of reach](en/10-out-of-reach.qmd) |
+|  | 11 | Seberapa yakin kita | [How sure are we](en/11-how-sure.qmd) |
+|  | 12 | Memeriksa dengan sumber independen | [Checking against an independent source](en/12-independent-check.qmd) |
+| IV. Di mana menambah satu | 13 | Rangkaian sebagai satu model | [The chain as one model](en/13-model.qmd) |
+|  | 14 | Di mana satu puskesmas tambahan paling membantu | [Where one more puskesmas helps most](en/14-where-one-more.qmd) |
+| V. Ketika satu hilang | 15 | Ketika satu fasilitas hilang | [When a facility is lost](en/15-facility-lost.qmd) |
+| VI. Menyampaikannya | 16 | Peta dan laporan untuk pengambil keputusan | [Maps and reports for decision makers](en/16-maps-and-reports.qmd) |
 
-   ```bash
-   python tools/init_tutorial.py
-   ```
+Tutorial ini ditulis dalam bahasa Inggris lebih dahulu; edisi bahasa Indonesia diterjemahkan darinya, dengan nama
+antarmuka QGIS tetap dalam bahasa Inggris seperti yang tampak di gambar.
 
-   Skrip ini menanyakan judul dalam kedua bahasa dan nama repositori, lalu menuliskannya di semua tempat
-   yang memerlukannya. Tambahkan `--remove-examples` untuk menghapus dua bab contoh.
-3. Buat environment: `conda env create -f environment.yml`, lalu tambahkan paket yang diperlukan bab-bab Anda.
-4. Mulai sebuah bab: `python tools/new_chapter.py 01 data "Mengambil data" --lang id` (tanpa `--lang id`
-   untuk menulis dalam bahasa Inggris lebih dulu). Nomornya adalah urutan bab dalam tutorial: pakai `01`
-   jika bab contoh sudah dihapus, atau `03` jika masih ada.
-5. Tulis babnya, jalankan dari atas ke bawah, dan lihat situsnya sambil bekerja: `python tools/site.py preview`.
-6. Push. Di **Settings > Pages** repositori, atur **Source** menjadi **GitHub Actions** sekali saja; setelah
-   itu setiap push ke `main` menerbitkan situsnya.
+## Untuk siapa
 
-Alat-alat ini memerlukan Python dengan `pyyaml`, dan [Quarto](https://quarto.org/docs/get-started/) 1.11 atau
-lebih baru di PATH.
+Siapa saja yang sudah mengenal dasar-dasar QGIS dan ingin menjawab pertanyaan nyata dengannya: staf Dinas Kesehatan
+dan Bappeda kabupaten, mahasiswa, analis. Baru mengenal QGIS? Mulailah dengan
+[Dasar QGIS: Memetakan Kabupaten](https://osgeo.id/basic-atlas/id/).
 
-## Isi templat
+## Cakupan dan batasan
 
-| Bagian | Fungsinya | Letaknya |
-|---|---|---|
-| Satu daftar bab | Judul dan urutan dalam kedua bahasa, dalam satu file. Menu, sidebar, dan tabel bab di halaman beranda dibuat dari file ini | `tutorial.yml`, `tools/prepare.py` |
-| Bahasa yang belum tersedia | Bab yang baru ditulis dalam satu bahasa mendapat halaman di bahasa lainnya yang menyatakan hal itu dan menautkan ke versi yang ada, dan ditandai di menu | `tools/prepare.py`, `assets/i18n.lua` |
-| Pengalih bahasa | Tombol EN/ID membuka bab yang sama dalam bahasa lainnya; alamat utama mengarahkan pembaca ke bahasa peramban mereka | `assets/i18n.lua`, `assets/html/lang-switcher.html`, `index.qmd` |
-| Pelacakan terjemahan | Setiap terjemahan mencatat versi sumber yang diterjemahkannya. Jika sumbernya berubah, terjemahan itu ditandai usang dan halamannya menampilkan pemberitahuan | `tools/translations.py`, `assets/translation-status.lua` |
-| Kotak dari teks biasa | Pembuka tebal ("**Tujuan pembelajaran.**", "**Sel lambat**", "**Lihat dulu sebelum lanjut.**" dan padanan bahasa Inggrisnya) menjadi kotak berwarna di situs; notebook tetap berisi teks biasa | `assets/callouts.lua` |
-| Sekilas | Apa yang dibangun bab, apa yang diperlukan, berapa lama waktunya, dan tingkatnya, dari front matter, dalam bahasa halaman | `assets/glance.lua` |
-| Ledger sumber | Setiap fakta yang tidak dihitung di dalam bab memiliki baris MEASURED atau CITED; "ledger L1" dalam teks menaut ke baris itu di halaman sumber | `ledger.md`, `assets/ledger-links.lua` |
-| Kerangka bab | Bab baru dengan bagian-bagian standar, dalam salah satu bahasa | `tools/new_chapter.py` |
-| Pemeriksaan | Tautan dan jangkar yang rusak, tautan bahasa yang hilang, gambar tanpa teks alternatif, notebook yang terlalu besar | `tools/check_site.py`, `tools/check_size.py` |
-| Penerbitan | Merender, memeriksa, dan menerbitkan pada setiap push ke `main`; membangun dan memeriksa pull request tanpa menerbitkannya | `.github/workflows/publish.yml` |
-| Tampilan osgeo.id | Huruf, warna, navbar, dan footer osgeo.id | `assets/` |
-| Statistik pengunjung | Banner persetujuan dan Google Analytics osgeo.id, dimuat dari osgeo.id sendiri, sehingga satu pilihan berlaku untuk seluruh situs dan Analytics menampilkan total per tutorial. Dikelola di [osgeoid.github.io](https://github.com/osgeoid/osgeoid.github.io/blob/master/assets/js/consent.js); tidak perlu disiapkan. Hanya berjalan di osgeo.id, tidak di pratinjau | `_quarto.yml` (`include-after-body`) |
+- **Kursus, bukan rencana layanan kesehatan.** Peta-petanya mengajarkan sebuah metode dengan data terbuka; peta itu
+  bukan kajian resmi layanan kesehatan di Sumba, dan musim hujan serta kehilangan fasilitas di Bagian V adalah
+  skenario.
+- **Satu pertanyaan, satu produk.** Setiap bab mengerjakan pulau yang sama dan dibangun di atas bab sebelumnya.
+- **Setiap bab diakhiri pemeriksaan**: sebuah angka yang seharusnya didapat pembaca.
+- **Setiap angka ada sumbernya.** Setiap angka dalam teks diukur dengan skrip di QGIS 4.4.0 atau dikutip dari sumber
+  primer, dan setiap gambar diambil oleh skrip di profil QGIS yang baru.
+- **Tanpa plugin.** Hanya yang dipasang oleh QGIS, termasuk tool GRASS-nya.
 
-## Cara kerjanya
+## Mengikuti bab-babnya
 
-```
-tutorial.yml        judul dan urutan bab                              (Anda sunting)
-en/, id/            bab-bab: NN-nama.ipynb atau NN-nama.qmd           (Anda sunting)
-ledger.md           sumber fakta dan angka                            (Anda sunting)
-sample-data/        file kecil yang dibaca bab-bab                    (Anda sunting)
-tools/prepare.py    menulis menu, halaman pengganti, halaman sumber   (berjalan sebelum setiap render)
-tools/site.py       prepare + render + pemeriksaan                    (yang Anda jalankan)
-assets/             tampilan dan perilaku situs                       (jarang disunting)
-```
+1. **Pasang [QGIS](https://qgis.org/) 4.4.** Bab-bab ini dibuat dengan QGIS 4.4.0 di Windows 11.
+2. **Unduh repositori ini** (di GitHub: **Code > Download ZIP**). Data bab-babnya ada di `sample-data/`.
+3. **Buka halaman bab** di situs web, atau file `.qmd` di `id/` atau `en/`, dan ikuti di QGIS secara berurutan: setiap bab
+   dimulai dari proyek `sumba.qgz` seperti yang disimpan bab sebelumnya.
+4. **Periksa Checkpoint setiap bab** sebelum lanjut. Jika sebuah angka berbeda, tabel Pemecahan masalah di bab itu
+   memuat penyebab yang biasa; jika tidak membantu, silakan buka issue.
 
-Situs web tidak pernah menjalankan kode: bab disimpan bersama keluarannya, dan Quarto hanya memformatnya.
-Karena itu alur kerja penerbitan tidak memerlukan data maupun perangkat lunak bab-bab Anda.
+## Asal angka
 
-## Bekerja di folder yang tersinkron ke cloud
+Setiap angka dan fakta dalam bab berasal dari satu baris di [`ledger.md`](ledger.md), yang diterbitkan sebagai
+halaman sumber di situs web. Setiap baris menjelaskan bagaimana sebuah fakta diukur, dengan skrip apa dan kapan, atau
+di mana dan kapan sumbernya dibaca.
 
-Jika repositori berada di OneDrive, Dropbox, atau Google Drive, render di luar folder itu:
-`python tools/site.py render --outside D:/build/tutorial-saya`. Saat merender, Quarto menulis ribuan file
-kecil, dan klien sinkronisasi yang mengunggahnya pada waktu yang sama memperlambat keduanya. Dengan alasan
-yang sama, simpan data dan keluaran besar di luar folder yang tersinkron.
+## Isi repositori
 
-## Kontribusi dan lisensi
+| Lokasi | Isinya |
+|---|---|
+| `en/`, `id/` | bab-bab dan halaman beranda, dalam bahasa Inggris dan bahasa Indonesia |
+| `tutorial.yml` | judul, ringkasan, bagian, dan urutan bab dalam kedua bahasa; menu dan tabel bab dibangun darinya |
+| `ledger.md` | ledger sumber |
+| `sample-data/` | data bab-bab ini dan skrip yang membuat dan mengukurnya (`fetch_overpass.py`, `make_*.py`, `check_sample.py`) |
+| `qgis/` | skrip di balik angka dan gambar: `check_chNN.py` mengukur apa yang dinyatakan sebuah bab (dijalankan dengan Python dari QGIS); `shoot.py` menjalankan QGIS dengan profil bersih dan menjalankan `shots_chNN.py` di dalamnya untuk mengambil tangkapan layar; `model_ch13.py` dan `model_ch15.py` membangun kedua model; `layout_ch16.py` membangun kedua layout cetak; `rcost_by_hand.py` adalah pemeriksaan Bab 8 |
+| `figures/` | `hero.py`, yang menggambar citra di bagian atas halaman beranda dari `sample-data/`; `annotate.py`, yang memberi tanda bernomor pada sebagian tangkapan layar yang ditulis `qgis/shoot.py` ke `figures/raw/` dan menulisnya ke `en/images/` dan `id/images/`; catatan setiap pengambilan tangkapan layar, `figures/raw/chNN-checks.txt` |
+| `tools/` | skrip situs (`site.py`, `prepare.py`, `check_site.py`, `check_size.py`), dan `translations.py` |
+| `.github/workflows/` | `publish.yml`, yang merender bab-bab dan menerbitkan situs |
+| `_quarto.yml`, `index.qmd`, `assets/` | situs web, dengan struktur dan gaya [osgeo.id](https://osgeo.id/) |
 
-Cara menulis, menerjemahkan, dan memeriksa dijelaskan di [CONTRIBUTING.id.md](CONTRIBUTING.id.md) dan di
-Bab 2 contoh. Kode berlisensi [Mozilla Public License 2.0](LICENSE); teks dan gambar berlisensi [CC BY 4.0](LICENSE-CONTENT.md).
+Untuk membangun situs sendiri: `python tools/site.py render` (Quarto 1.11 atau lebih baru dan Python dengan `pyyaml`;
+tambahkan `--outside <folder>` jika repositori berada di folder yang disinkronkan ke cloud), atau
+`python tools/site.py preview` selama menulis. Hasilnya harus diakhiri dengan `check_site: ok`.
+
+## Berkontribusi
+
+Koreksi dan terjemahan sangat diterima: lihat [CONTRIBUTING.id.md](CONTRIBUTING.id.md). Pertanyaan dan koreksi:
+[issues](https://github.com/osgeoid/health-accessibility/issues).
+
+## Lisensi dan sitasi
+
+Kode berlisensi [Mozilla Public License 2.0](LICENSE); teks dan gambar berlisensi [CC BY 4.0](LICENSE-CONTENT.md).
+Data mengikuti ketentuannya masing-masing, yang tercantum di halaman beranda dan halaman sumber. Untuk mengutip
+tutorial ini, gunakan [CITATION.cff](CITATION.cff) ("Cite this repository" di GitHub).
+
+Dikelola oleh Benny Istanto untuk OSGeo Indonesia.

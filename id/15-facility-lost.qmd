@@ -1,0 +1,546 @@
+---
+title: "Bab 15: Ketika satu fasilitas hilang"
+glance:
+  build: "hari biasa sebagai peta, grafik batang, dan tabel (`time_all.tif`, `alloc_all.tif`, `puskesmas_people`, perjalanan per kecamatan), `puskesmas_loss.model3` beserta hasil prosesnya untuk setiap puskesmas di `loss_dry` dan `loss_rainy`, serta peta, grafik, dan tabel yang sama setelah puskesmas dan jembatan yang paling merugikan hilang, dengan seluruh pulau sebelum dan sesudahnya (`zones_all`, `changed_kataka`)"
+  needs: "`puskesmas_remote`, `puskesmas_other`, `time_remote.tif`, `time_other.tif` dari Bab 10 beserta versi `_wet`-nya; `friction_dry.tif`, `friction_wet.tif`, `friction_wetroads.tif`, dan `barrier.tif` dari Bab 9; `river_crossings` (Bab 4); `pustu_limit` (Bab 13) untuk pemeriksaan pertama"
+  time: "sekitar 3 jam, sekitar 1,5 jam di antaranya untuk QGIS menjalankan model"
+  level: "menengah; Bab 1 sampai 14 sudah selesai"
+translated-from: ee6d61014a49
+---
+
+# Bab 15: Ketika satu fasilitas hilang
+
+Bagian IV menambahkan satu puskesmas. Bagian ini menghilangkan satu. Setelah bencana seperti gempa bumi, sebuah
+puskesmas dapat hilang dengan dua cara: bangunannya rusak, atau jalan atau jembatan menuju ke sana yang rusak. Apa pun
+caranya, penduduk yang biasanya pergi ke sana harus pergi ke tempat lain.
+
+Ini sebuah skenario, bukan prakiraan. Bab ini tidak menyatakan di mana gempa bumi bisa terjadi atau seberapa kuat:
+bab ini tidak memakai data bahaya sama sekali. Yang diajukan adalah pertanyaan perencanaan. Bila satu puskesmas, atau
+satu jembatan, hilang, siapa yang harus pergi ke tempat lain, berapa lama perjalanannya bertambah, berapa banyak yang
+akhirnya berada di luar batas waktu, dan berapa banyak tambahan penduduk yang harus dilayani puskesmas tujuan mereka?
+Dan kehilangan tunggal mana yang paling merugikan?
+
+Untuk melihat apa yang diubah oleh sebuah kehilangan, bab ini lebih dulu menggambarkan hari biasa: perjalanan ke
+puskesmas terdekat, wilayah yang paling dekat ke setiap puskesmas, dan penduduk yang bergantung pada masing-masing
+puskesmas, sebagai peta, grafik batang, dan tabel. Setelah sebuah kehilangan, bab ini menggambar peta, grafik, dan
+tabel yang sama sekali lagi. Sebagian besar Sumba menjalani hari yang sama seperti sebelumnya; tempat-tempat di dekat
+kehilangan itu tidak.
+
+Kedua jenis kehilangan masuk ke pekerjaan di tempat yang berbeda:
+
+- **bangunan yang hilang**: puskesmas itu dikeluarkan dari titik awal **r.cost**;
+- **jalan atau jembatan yang hilang**: friksinya berubah, seperti di Bab 9, ketika musim hujan menutup sungai. Satu
+  jembatan dapat mengubah perjalanan ke banyak puskesmas sekaligus.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- menggambarkan hari biasa: wilayah yang paling dekat ke setiap puskesmas dengan **Cost allocation map** dari
+  **r.cost**, penduduk yang bergantung pada setiap puskesmas dengan **Raster layer zonal statistics**, sebagai tabel
+  dan sebagai **Bar plot**;
+- menyusun model kedua yang menghilangkan satu fasilitas alih-alih menambahkannya, dan menjalankannya untuk setiap
+  puskesmas;
+- mengukur satu kehilangan secara lengkap dan membandingkannya dengan hari biasa: siapa yang harus berpindah,
+  perjalanan mereka sebelum dan sesudahnya, ke mana mereka pergi, dan kecamatan mana yang berubah;
+- menutup satu jembatan di dalam friksi dan mengukurnya dengan cara yang sama;
+- menjelaskan mengapa "kehilangan mana yang paling merugikan" bergantung pada apa yang diukur.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 1 sampai 14 dan buka `sumba/sumba.qgz`.
+
+## 1. Hari biasa: siapa yang bergantung pada setiap puskesmas
+
+Selain waktu, **r.cost** memiliki hasil kedua: **Cost allocation map** (peta alokasi biaya). Setiap sel mendapat
+nomor titik awal yang paling dekat dengannya dalam waktu. Jalankan sekali dari ke-60 puskesmas:
+
+1. **r.cost** seperti di Bab 9, dengan **Use the 'Knight's move'** dan **Keep null values** dicentang: **Unit cost
+   layer** `friction_dry`, **Start points** `puskesmas`. Simpan **Cumulative cost** sebagai `sumba/data/time_all.tif`
+   dan **Cost allocation map** sebagai `sumba/data/alloc_all.tif`.
+
+`time_all` adalah `time_puskesmas` dari Bab 9 sekali lagi, sama di setiap sel (ledger L120): perjalanan ke puskesmas
+terdekat pada hari kemarau yang biasa. Tampilkan dengan kelas-kelas dari Bab 9:
+
+![Hari kemarau yang biasa: perjalanan ke puskesmas terdekat, lewat jalan dan berjalan kaki, dari setiap sel 100 m di Sumba.](images/15-time.png){fig-alt="Sumba dalam empat kelas menit ke puskesmas terdekat, dengan puskesmas sebagai titik hitam dan garis batas keempat kabupaten. Bagian barat pulau hampir seluruhnya sampai 30 menit. Di tengah dan timur, pita-pita terang sampai 30 menit mengikuti jalan di antara puskesmas, dan di antaranya terdapat bidang-bidang 30 sampai 60 dan 60 sampai 120 menit serta wilayah gelap yang luas lebih dari 120 menit, sebagian besar di selatan dan tengah Sumba Timur dan di sepanjang pantai selatan Sumba Tengah."}
+
+`alloc_all` bernilai 1 sampai 60. Tampilkan dengan **Paletted/Unique values** di **Layer Properties > Symbology** lalu
+**Classify**:
+
+![Cost allocation map dari ke-60 puskesmas, pada musim kemarau: setiap warna adalah wilayah yang paling dekat dalam waktu ke satu puskesmas, yaitu titik hitam.](images/15-alloc.png){fig-alt="Pulau Sumba terbagi menjadi sekitar 60 wilayah berwarna dengan ukuran berbeda-beda, masing-masing dengan satu titik hitam di dalamnya, di bawah garis batas keempat kabupaten. Wilayahnya kecil di sekitar kota-kota di barat dan di sekitar Waingapu di timur laut, dan besar di selatan dan tengah Sumba Timur."}
+
+Untuk menghitung penduduk di setiap wilayah, bawa peta itu ke grid penduduk, seperti yang dilakukan Bab 10 dengan
+waktu tempuh:
+
+2. **r.grow** sejauh 2,5 sel, lalu **Warp (reproject)** ke grid `sumba_population_2025` dengan **Nearest
+   Neighbour** (Bab 10, bagian 3 dan 4), disimpan sebagai `sumba/data/alloc_all_4326.tif`.
+3. **Processing Toolbox > Raster analysis > Raster layer zonal statistics**: **Input layer**
+   `sumba_population_2025`, **Zones layer** `alloc_all_4326`, **Reference layer** `Input layer`. Tabel yang
+   dihasilkannya, **Statistics**, memiliki satu baris untuk setiap nilai peta: `zone`, dan penduduk di dalamnya, `sum`.
+
+![Raster layer zonal statistics: penduduk dihitung di setiap zona peta alokasi.](images/15-zonal.png){fig-alt="Dialog Raster layer zonal statistics. Input layer sumba_population_2025, band 1; Zones layer alloc_all_4326, band 1; Reference layer: Input layer; Statistics: create temporary layer."}
+
+Zona mana milik puskesmas mana? Nilai peta di lokasi sebuah puskesmas adalah zonanya sendiri, jadi bacalah nilai di
+sana:
+
+4. **Raster analysis > Sample raster values**: **Input layer** `puskesmas`, **Raster layer** `alloc_all`, **Output
+   column prefix** `zone_`. Setiap puskesmas mendapat field `zone_1`.
+5. `zone` di `Statistics` adalah bilangan desimal dan `zone_1` bilangan bulat, dan dengan begitu join di bawah tidak
+   mencocokkan satu pun (ledger L120). **Vector table > Field calculator** pada `Statistics`: **Output field name**
+   `zone_id`, **Result field type** Integer (32 bit), **Expression** `"zone"`.
+6. **Vector general > Join attributes by field value**: **Input layer** puskesmas hasil sampling, **Table field**
+   `zone_1`; **Input layer 2** hasil langkah 5, **Table field 2** `zone_id`; **Layer 2 fields to copy** `sum`.
+   Simpan sebagai `puskesmas_people`.
+
+Di sini zona setiap puskesmas kebetulan sama dengan `fid`-nya, pada 60 dari 60. Itu tidak berlaku untuk setiap layer
+titik awal: setelah satu puskesmas dihilangkan di bagian 5, hal itu hanya berlaku untuk 9 dari 59 (ledger L122).
+Sampling berhasil dalam kedua keadaan.
+
+![puskesmas_people diurutkan menurut sum: penduduk yang paling dekat dalam waktu ke setiap puskesmas.](images/15-people.png){fig-alt="Tabel atribut dengan kolom kode, nama, kecamatan, kabupaten, karakteristik_wilayah, limit_min, zone_1, dan sum, diurutkan menurut sum: WAINGAPU pertama dengan 72,978.3, lalu WAIMANGURA 70,617.7, RADA MATA 50,284.0, PUU WERI 48,889.2, ELOPADA 31,928.3, KAMBANIRU 31,489.5, WAIRASA 28,674.0, dan MELOLO 24,434.9. Pada setiap baris, zone_1 sama dengan nomor baris di sebelah kiri, yaitu fid."}
+
+Penduduk ke-60 puskesmas berjumlah 825.052,5, dan bersama 423,1 penduduk yang tidak dapat menjangkau puskesmas mana
+pun (Bab 10) menjadi 825.475,6 penduduk pulau ini (ledger L120). Yang terbanyak, pada musim kemarau (ledger L120):
+
+| Puskesmas | Kabupaten | Penduduk yang paling dekat dengannya |
+|---|---|---|
+| Waingapu | Sumba Timur | 72.978 |
+| Waimangura | Sumba Barat Daya | 70.618 |
+| Rada Mata | Sumba Barat Daya | 50.284 |
+| Puu Weri | Sumba Barat | 48.889 |
+| Elopada | Sumba Barat Daya | 31.928 |
+| Kambaniru | Sumba Timur | 31.490 |
+
+Mediannya 9.848. Permenkes 19/2024 menetapkan rasio satu puskesmas untuk 30.000 penduduk (Pasal 10(3), ledger L17),
+dan keenam puskesmas ini berada di atasnya. Bacalah hal ini dengan hati-hati, karena dua alasan. Ini adalah penduduk
+yang paling dekat dalam waktu, bukan wilayah yang ditugaskan untuk dilayani sebuah puskesmas. Dan rasio itu adalah
+rasio perencanaan: rasio itu tidak menyatakan apa pun tentang tenaga kesehatan, tempat tidur, atau apa yang sanggup
+ditangani sebuah puskesmas, dan tutorial ini tidak memiliki data tentang hal-hal itu. Di sini rasio itu dipakai hanya
+untuk membandingkan.
+
+Di ujung yang lain, Ngadu Ngala memiliki 2 jiwa, Malahar 13, dan Lawonda 16. Bab 2 menempatkan titik-titik mereka dari
+sebuah kecamatan atau nama tempat, bukan dari bangunannya (ledger L120): di lokasi titik-titik itu, hampir tidak ada
+yang lebih dekat ke sana daripada ke puskesmas lain. Angka-angka mereka lebih banyak bercerita tentang titiknya
+daripada tentang puskesmasnya.
+
+Angka-angka yang sama sebagai grafik, dengan batang-batang yang berurutan:
+
+7. **Field calculator** pada `puskesmas_people`: field teks baru `label`, `"nama" || ' (' || "kabupaten" || ')'`. Dua
+   puskesmas bernama TANARARA (Bab 5), dan grafik menumpuk batang-batang yang bernama sama.
+8. **Vector general > Order by expression** pada hasilnya: **Expression** `"sum"`, **Sort ascending** tidak dicentang.
+9. **Plots > Bar plot**: **Input layer** `Ordered`, **Category name field** `label`, **Value field** `sum`, **X-axis
+   title** `Puskesmas`, **Y-axis title** `People`, disimpan sebagai `sumba/people_dry.html`. **Bar plot** menggambar
+   fitur menurut urutannya di layer, itulah sebabnya langkah 8 dikerjakan lebih dulu. Tool ini menulis sebuah halaman
+   web: bukalah di peramban Anda.
+
+![Penduduk yang paling dekat dalam waktu ke setiap puskesmas pada hari kemarau yang biasa, dari yang terbesar: Bar plot dari puskesmas_people.](images/15-chart.png){fig-alt="Grafik batang di sebuah halaman web, sumbu Y People dari 0 sampai 70k, sumbu X Puskesmas dengan 60 label seperti WAINGAPU (Sumba Timur), ditulis menyamping. Batang-batang menurun dari kiri ke kanan: WAINGAPU dan WAIMANGURA sekitar 73.000 dan 71.000, RADA MATA dan PUU WERI sekitar 50.000, lalu ELOPADA, KAMBANIRU, dan WAIRASA mendekati 30.000, lereng panjang batang-batang antara 25.000 dan 5.000, dan di sebelah kanan selusin batang yang terlalu kecil untuk terlihat, diakhiri MALAHAR dan NGADU NGALA."}
+
+Tool ini memerlukan pustaka Python plotly; pustaka itu sudah disertakan dalam instalasi OSGeo4W QGIS 4.4 yang dipakai
+di sini (ledger L129).
+
+### Per kecamatan
+
+Tampilan terakhir dari hari biasa adalah tampilan Bab 10: per kecamatan, perjalanan yang dibobot dengan penduduk dan
+penduduk di luar batas waktu. `kecamatan_reach` sudah memuat penduduk di luar batas waktu, `out_pk_sum` dan
+`out_pk_wet_sum`. Buat lagi perjalanannya dari `time_all`, agar setiap kehilangan di bawah dapat diukur terhadapnya
+dengan cara yang sama (Bab 10, bagian 7):
+
+10. **r.grow** dan **Warp** pada `time_all`, seperti pada `alloc_all` di langkah 2, disimpan sebagai
+    `time_all_4326.tif`.
+11. **Raster calculator**: `"sumba_population_2025@1" * "time_all_4326@1" / 60`, disimpan sebagai
+    `people_x_time_all.tif`.
+12. **Zonal statistics** (Sum) dari `people_x_time_all` pada `kecamatan_reach`, prefiks `t0_`; lalu di **Field
+    Calculator** sebuah field desimal baru `trip0`, `"t0_sum" / "pop_sum"`.
+
+Pada hari kemarau yang biasa, penduduk Pinu Pahar menempuh 43,6 menit, penduduk Kota Waingapu 4,2, dan 23 dari 45
+kecamatan tidak memiliki seorang pun di luar batas waktu (ledger L129). Jumlah seluruh kecamatan adalah 805,0 penduduk
+di luar batas waktu, 2,5 lebih sedikit daripada 807,5 di seluruh pulau: mereka tinggal di sel-sel di luar semua
+kecamatan.
+
+Ulangi bagian 1 dengan `friction_wet`: `time_all_wet`, `alloc_all_wet`, `puskesmas_people_wet`, dan `trip0_wet` di
+`kecamatan_reach`. Pada hari biasa di musim hujan, Waimangura memiliki penduduk terbanyak, 92.541, lalu Waingapu
+72.578 dan Puu Weri 65.325; perjalanan Pinu Pahar 83,1 menit, dan 17 kecamatan tidak memiliki seorang pun di luar
+batas waktu (ledger L129).
+
+## 2. Model kehilangan
+
+Kehilangan sebuah puskesmas tidak bisa dikerjakan dengan cara Bab 13 menambahkan satu. Penambahan hanya memerlukan
+lokasi baru: bagian pulau lainnya sudah ada di `over_puskesmas`. Menghilangkan satu puskesmas mengubah puskesmas
+terdekat bagi setiap orang yang pergi ke sana, sehingga waktu dari puskesmas yang tersisa harus dihitung ulang. Rumus
+Bab 10 tetap berlaku, dengan puskesmas yang hilang dikeluarkan dari kelasnya:
+
+```
+min("time_other@1" - 3600, "time_remote_left@1" - 7200)
+```
+
+untuk puskesmas terpencil yang hilang, dengan `time_remote_left` adalah **r.cost** dari 39 puskesmas terpencil
+lainnya. Untuk puskesmas dari kelas yang lain, keduanya bertukar tempat.
+
+Buat model baru, **Model Properties** **Name** `puskesmas_loss`, **Group** `sumba`, seperti di Bab 13, bagian 3.
+
+**Input.**
+
+| Input | Deskripsi | Pengaturan |
+|---|---|---|
+| **Vector Features** | `Lost puskesmas` | **Geometry type** Point |
+| **Vector Features** | `Puskesmas of its class` | **Geometry type** Point |
+| **Raster Layer** | `Friction` | |
+| **Number** | `Limit of its class, seconds` | **Number type** Integer, **Default value** 7200 |
+| **Raster Layer** | `Time to the other class` | |
+| **Number** | `Limit of the other class, seconds` | **Number type** Integer, **Default value** 3600 |
+| **Raster Layer** | `Population` | |
+
+Kedua input Number menjadi variabel `@limit_of_its_class_seconds` dan `@limit_of_the_other_class_seconds`
+(Bab 13, bagian 3).
+
+**Langkah.**
+
+1. **Extract by location** (**Vector selection**), deskripsi `Puskesmas left`: **Extract features from** berupa
+   **Model Input** `Puskesmas of its class`; **Where the features (geometric predicate)** `disjoint`; **By comparing
+   to the features from** `Lost puskesmas`. Setiap puskesmas di kelas itu kecuali yang hilang.
+2. **r.cost**, deskripsi `r.cost from the puskesmas left`: **Unit cost layer** `Friction`; **Start points** berupa
+   **Extracted (location)** dari `Puskesmas left`; centang **Use the 'Knight's move'** dan **Keep null values in
+   output raster layer**.
+3. **Fill NoData cells**: **Raster input** berupa **Cumulative cost** dari langkah 2; **Fill value** 100000000,
+   seperti di Bab 13: sel yang tidak lagi dapat dijangkau puskesmas mana pun di kelas itu mungkin masih terjangkau
+   oleh kelas yang lain.
+4. **Raster calculator**, deskripsi `Seconds past the limit without it`. **Input layers**: `Time to the other
+   class`, lalu **Output raster** dari `Fill NoData cells`. **Expression**, sebagai **Pre-calculated Value**:
+
+   ```
+   'min("A@1" - ' || @limit_of_the_other_class_seconds || ', "B@1" - ' || @limit_of_its_class_seconds || ')'
+   ```
+
+   **Calculated**: `Seconds past the limit without it`, satu output model.
+Langkah 5 sampai 9 adalah langkah 4 sampai 8 dari model Bab 13, dibuat dengan cara yang sama: **r.grow** pada hasil
+langkah 4, **Warp (reproject)**, **Raster calculator** `People beyond the limit`, **Raster layer statistics**, dan
+**Field calculator** `Write the count into the lost puskesmas`, yang **Input layer**-nya sekarang adalah **Model
+Input** `Lost puskesmas`. Hasilnya, `Lost puskesmas with the people beyond`, adalah output kedua model.
+
+Model ini memiliki sembilan langkah, tujuh input, dan dua output (ledger L121). **Save Model** sebagai
+`sumba/puskesmas_loss.model3`.
+
+![Model kehilangan di Model Designer: tujuh input di bagian atas, lalu Puskesmas left, r.cost, Fill NoData cells, Raster calculator, r.grow, Warp, People beyond the limit, Raster layer statistics, dan Field calculator, dengan dua output berwarna hijau.](images/15-model.png){fig-alt="Kanvas Model Designer dengan tujuh kotak input kuning berjajar di bagian atas: Lost puskesmas, Puskesmas of its class, Friction, Limit of its class, seconds, Time to the other class, Limit of the other class, seconds, dan Population. Di bawahnya, kotak-kotak langkah putih menurun ke kanan dari Puskesmas left sampai Raster layer statistics, dihubungkan garis-garis melengkung; langkah terakhir, Write the count into the lost puskesmas, berada di kiri bawah, terhubung ke Lost puskesmas oleh garis panjang. Dua kotak output hijau: satu di samping Seconds past the limit without it, satu di bawah langkah terakhir."}
+
+## 3. Pemeriksaan lebih dulu: tidak ada yang hilang
+
+Berikan kepada model sebuah titik hilang yang sama sekali bukan puskesmas: maka **Puskesmas left** mempertahankan
+ke-40 puskesmas, dan hasilnya harus sama dengan Bab 10. Ekstrak Pustu Kawatu dari `pustu_limit`
+(`"osm_id" = 2264514255`) dan jalankan model dengan **Lost puskesmas** berupa titik itu, **Puskesmas of its class**
+`puskesmas_remote`, **Friction** `friction_dry`, **Time to the other class** `time_other`, batas 7200 dan 3600, dan
+**Population** `sumba_population_2025`.
+
+`beyond` bernilai 807,5, dan **Seconds past the limit without it** sama dengan `over_puskesmas` di setiap selnya,
+sebanyak 2.469.165 sel. Dengan `friction_wet` dan `time_other_wet`, 4.871,8 dan lagi-lagi sama di setiap sel
+(ledger L121).
+
+## 4. Setiap puskesmas hilang bergiliran
+
+**Run Model…** dengan **Iterate over this layer** aktif untuk **Lost puskesmas**, seperti yang dilakukan Bab 13 untuk
+para kandidat:
+
+- **Lost puskesmas** dan **Puskesmas of its class** keduanya `puskesmas_remote`; **Limit of its class** 7200; **Time
+  to the other class** `time_other`; **Limit of the other class** 3600; **Friction** `friction_dry`;
+- output disimpan sebagai `sumba/data/over_loss_remote.tif` dan `sumba/data/loss_remote.gpkg`.
+
+Lalu sekali lagi dengan `puskesmas_other` untuk keduanya, batas 3600 dan 7200, dan `time_remote`. Setiap proses
+mengeluarkan satu puskesmas dari kelasnya dan membiarkan sisanya. Gabungkan ke-60 hasil, hapus `fid` (Bab 13,
+bagian 5), dan simpan sebagai `loss_dry`. Ulangi semuanya dengan `friction_wet`, `time_other_wet`, dan
+`time_remote_wet`, disimpan sebagai `loss_rainy`.
+
+![Dialog model kehilangan untuk puskesmas terpencil, dengan Iterate over this layer ditekan untuk Lost puskesmas. Dialog itu menampilkan input dalam urutan abjad.](images/15-run.png){fig-alt="Dialog model puskesmas_loss, inputnya dalam urutan abjad: Friction friction_dry; Limit of its class, seconds 7200; Limit of the other class, seconds 3600; Lost puskesmas puskesmas_remote dengan tombol iterasi ditekan; Population sumba_population_2025; Puskesmas of its class puskesmas_remote; Time to the other class time_other; lalu kedua output."}
+
+Urutkan `loss_dry` menurut `beyond`, dari yang terbesar:
+
+![loss_dry diurutkan menurut beyond: KATAKA pertama, dengan 878,8 penduduk di luar batas waktu, dibandingkan 807,5 bila semua puskesmas ada.](images/15-losses.png){fig-alt="Tabel atribut dengan kolom kode, nama, kecamatan, kabupaten, karakteristik_wilayah, limit_min, beyond, dan layer, diurutkan menurut beyond: KATAKA 878.8, TANA MBANAS 873.1, NGGOA 856.5, PAMBOTA NJARA 842.5, KANANGGAR 837.2, turun sampai BAING 809.4, lalu NGADU NGALA dan KABUKARUDI pada 807.5."}
+
+Kehilangan yang membuat penduduk terbanyak berada di luar batas waktu (ledger L121):
+
+| Yang hilang | Kelas | Kecamatan | Musim kemarau | Musim hujan |
+|---|---|---|---|---|
+| Kataka | Sangat Terpencil | Kahaungu Eti | 878,8 (+71,3) | 5.539,6 (+667,8) |
+| Tana Mbanas | Sangat Terpencil | Umbu Ratu Nggay, Sumba Tengah | 873,1 (+65,6) | 4.973,5 (+101,7) |
+| Nggoa | Terpencil | Nggaha Ori Angu | 856,5 (+49,0) | 4.992,4 (+120,6) |
+| Banggawatu | Sangat Terpencil | Tabundung | 825,5 (+18,0) | 5.470,6 (+598,8) |
+| Nggongi | Sangat Terpencil | Karera | 824,0 (+16,5) | 5.246,5 (+374,7) |
+| Kananggar | Sangat Terpencil | Paberiwai | 837,2 (+29,7) | 5.212,8 (+341,0) |
+
+Kataka paling merugikan pada kedua musim. Pada musim kemarau, 14 dari 60 kehilangan membuat setidaknya satu orang
+berada di luar batas waktu, semuanya puskesmas terpencil; pada musim hujan, 19 (ledger L121). Untuk 46 dan 41
+kehilangan lainnya, penduduk yang kehilangan puskesmasnya masih memiliki puskesmas lain dalam batas waktunya. Tidak ada
+kehilangan yang membuat seseorang sama sekali tanpa puskesmas: penduduk yang tidak memiliki waktu tempuh tetap pada
+angka Bab 10, 423,1 dan 431,6, setelah setiap kehilangan.
+
+## 5. Hari yang terganggu: Kataka hilang
+
+Bagian 4 menemukan kehilangan yang paling merugikan. Sekarang lihatlah kehilangan itu dengan cara bagian 1 melihat
+hari biasa. Misalkan bangunan Kataka rusak, karena gempa bumi atau sebab lain, sehingga selama beberapa minggu
+puskesmas itu tidak dapat melayani penduduknya. Jalankan **r.cost** lagi, seperti di bagian 1, dari setiap puskesmas
+kecuali Kataka:
+
+1. **Extract by expression** pada `puskesmas`: `"nama" <> 'KATAKA'`, disimpan sebagai `puskesmas_left`.
+2. **r.cost** dari `puskesmas_left` pada `friction_dry`, dengan kedua output: `time_left.tif` dan `alloc_left.tif`.
+3. **Raster calculator**: `("time_left@1" - "time_all@1") / 60`, disimpan sebagai `minutes_added.tif`.
+
+Untuk musim hujan, lakukan hal yang sama dengan `friction_wet`, terhadap `time_all_wet`.
+
+**Seluruh pulau.** Pertama, hari biasa dan hari yang terganggu berdampingan, perjalanan dan area layanannya, sejauh
+pulau ini:
+
+4. **Raster > Conversion > Polygonize (raster to vector)** pada `alloc_all`, disimpan sebagai `zones_all.gpkg`, dan
+   pada `alloc_left`, disimpan sebagai `zones_left.gpkg`: area layanan sebagai poligon. Di **Layer Properties >
+   Symbology** beri keduanya **Simple fill** dengan **Fill style** `No Brush` dan **Stroke** abu-abu tipis, sehingga
+   hanya tepinya yang tampak.
+5. **Raster calculator**: `"minutes_added@1" > 0.05`, disimpan sebagai `changed_cells.tif`: bernilai 1 di tempat
+   perjalanannya bertambah lebih dari 3 detik. **Polygonize** hasilnya, **Extract by expression** `"DN" = 1`,
+   **Vector geometry > Dissolve**, dan **Vector geometry > Delete holes**, disimpan sebagai `changed_kataka`. Beri
+   **No Brush** dan **Stroke** hitam putus-putus.
+6. Klik kanan `time_all` > **Styles > Copy Style**, lalu klik kanan `time_left` > **Styles > Paste Style**, sehingga
+   keduanya memiliki kelas yang sama. Tampilkan `time_all`, `zones_all`, `changed_kataka`, dan `puskesmas` pada
+   seluruh pulau; lalu hal yang sama dengan `time_left`, `zones_left`, dan `puskesmas_left`.
+
+![Seluruh pulau pada musim kemarau, dengan kelas peta pertama di bagian 1: (1) hari biasa, (2) hari ketika Kataka hilang. Garis abu-abu adalah area layanan; garis putus-putus menandai tempat perjalanan bertambah panjang.](images/15-kataka-island.png){fig-alt="Dua peta seluruh pulau, satu di atas yang lain, bertanda 1 dan 2, dalam empat warna dari kuning pucat (sampai 30 menit) melalui hijau dan biru muda hingga biru tua (lebih dari 120 menit), dengan puskesmas sebagai titik hitam dan area layanan sebagai garis abu-abu tipis. Garis hitam putus-putus melingkupi sebuah wilayah di timur laut Sumba Timur. Pada peta 1 wilayah itu sebagian besar kuning; pada peta 2 sebuah tanda silang menandai Kataka di dalamnya, sebagian besar wilayah itu menjadi hijau, dan garis-garis abu-abu di dalamnya memiliki pola berbeda. Di mana pun di luar garis putus-putus, kedua peta tampak sama."}
+
+Perjalanan bertambah panjang di 341,9 dari 10.913,2 km² pulau ini, atau 3,1%, semuanya di dalam garis putus-putus. Di luarnya,
+setiap sel mempertahankan waktu hari biasa: semua kecuali 12, yang berbeda 3 detik atau kurang (ledger L132). Area
+layanan menunjukkan hal yang sama. Area Kataka dibagi kepada empat tetangganya, Kananggar, Tanarara, Melolo, dan
+Kambaniru; 55 puskesmas lainnya mempertahankan area layanannya sel demi sel (ledger L133). Berpindahlah di antara
+kedua peta di panel **Layers**: jauh dari garis putus-putus, tidak ada yang bergerak.
+
+**Lebih dekat.** Di dalam garis putus-putus, menit yang bertambah adalah peta hari yang terganggu:
+
+![Menit yang bertambah pada perjalanan ke puskesmas terdekat bila Kataka hilang, pada musim kemarau. Di luar wilayah berwarna, tidak ada yang berubah.](images/15-added.png){fig-alt="Peta bagian timur laut Sumba Timur dengan puskesmas sebagai titik hitam berlabel dan garis pantai sebagai garis hitam. Di sekitar tanda silang yang menandai KATAKA, sebuah wilayah berwarna merah-oranye, bertambah 10 sampai 20 menit, dikelilingi bidang-bidang bertambah 5 sampai 10 menit dan sampai 5 menit; bagian peta lainnya tidak berwarna. MELOLO terletak di tenggara, KAMBATA MAPAMBUHANG di barat, WAINGAPU dan KAMBANIRU di pantai utara."}
+
+Di luar wilayah berwarna, perjalanannya sama seperti pada hari biasa: bagian Sumba lainnya tidak merasakan kehilangan
+itu.
+
+**Tabel dan grafik.** Penduduk setiap puskesmas setelah kehilangan, dibuat seperti di bagian 1 dan dibandingkan
+dengan hari biasa:
+
+7. Bagian 1, langkah 2 sampai 6, dengan `alloc_left` dan `puskesmas_left`, disimpan sebagai `puskesmas_people_left`.
+8. **Join attributes by field value**: **Input layer** `puskesmas_people`, **Table field** `kode`; **Input layer 2**
+   `puskesmas_people_left`, **Table field 2** `kode`; **Layer 2 fields to copy** `sum`; **Joined field prefix**
+   `after_`. Kataka tidak memiliki baris di `puskesmas_people_left`, sehingga `after_sum`-nya tetap kosong.
+9. **Field calculator**: field desimal baru `gain`, `coalesce("after_sum", 0) - "sum"`: tambahan penduduk setiap
+   puskesmas, dan untuk Kataka, minus penduduk yang hilang darinya.
+10. **Extract by expression** `abs("gain") >= 0.5`, lalu langkah 7 sampai 9 dari bagian 1 dengan `gain` sebagai
+   pengganti `sum`: label, **Order by expression**, dan **Bar plot**, disimpan sebagai `sumba/gain_kataka.html`.
+
+![Tambahan penduduk setiap puskesmas bila Kataka hilang, pada musim kemarau: penduduk Kataka pergi ke empat puskesmas tetangga.](images/15-gain.png){fig-alt="Grafik batang dengan lima batang, sumbu Y People dari -6000 sampai 4000. MELOLO (Sumba Timur) sekitar 4.000, KANANGGAR sekitar 2.400, KAMBANIRU batang kecil di bawah 200, TANARARA (Sumba Timur) terlalu kecil untuk terlihat, dan KATAKA (Sumba Timur) batang yang turun sampai sekitar -6.600."}
+
+Penduduk yang tadinya paling dekat ke Kataka adalah penduduk zonanya di `alloc_all` (musim hujan: `alloc_all_wet`).
+Perjalanan mereka, dibobot dengan penduduk, dan ke mana mereka pergi (ledger L122):
+
+| | Musim kemarau | Musim hujan |
+|---|---|---|
+| Penduduk yang harus berpindah | 6.587,7 | 7.962,9 |
+| Perjalanan mereka sebelumnya, menit | 25,1 | 38,6 |
+| Perjalanan mereka sesudahnya, menit | 38,1 | 55,6 |
+| Dari mereka, yang lebih dari 60 menit, sebelumnya | 199,9 | 981,9 |
+| Dari mereka, yang lebih dari 60 menit, sesudahnya | 261,2 | 2.971,8 |
+| Pergi ke Melolo | 3.989,5 | 7.610,7 |
+| Pergi ke Kananggar | 2.430,7 | 8,3 |
+| Pergi ke Kambaniru | 165,9 | 341,8 |
+
+Baris-baris tujuan itu, bersama 1,7 dan 2,1 yang pergi ke Tanarara, berjumlah sama dengan penduduk yang harus
+berpindah. Pada musim hujan, Melolo, yang sebelumnya melayani 26.215 jiwa, sesudahnya melayani 33.826: di atas rasio
+di bagian 1.
+
+**Per kecamatan.** Terakhir, tampilan Bab 10 setelah kehilangan:
+
+11. **r.grow** dan **Warp** (bagian 1, langkah 2) pada `time_left`, dan pada output Kataka dari bagian 4: barisnya di
+   `loss_dry` memiliki `layer` `loss_remote_<n>`, dan rasternya adalah `over_loss_remote_<n>.tif`. Simpan keduanya
+   sebagai `time_left_4326.tif` dan `over_kataka_4326.tif`. **Run as Batch Process** mengerjakan keduanya dalam satu
+   dialog (Bab 11).
+12. **Raster calculator**: `"sumba_population_2025@1" * "time_left_4326@1" / 60` sebagai `people_x_time_left.tif`, dan
+   `"sumba_population_2025@1" * ("over_kataka_4326@1" > 0)` sebagai `people_over_kataka.tif` (Bab 10, bagian 5).
+13. **Zonal statistics** (Sum) dari keduanya pada `kecamatan_reach`, prefiks `t1_` dan `b1_`; di **Field Calculator**
+    sebuah field desimal baru `trip1`, `"t1_sum" / "pop_sum"`.
+14. **Select by expression** pada `kecamatan_reach`: `abs("trip1" - "trip0") >= 0.05 OR abs("b1_sum" - "out_pk_sum")
+    >= 0.05`, yaitu kecamatan yang perjalanannya atau penduduk di luar batas waktunya berubah.
+
+Tiga kecamatan terpilih pada musim kemarau, empat pada musim hujan (ledger L130):
+
+| Kecamatan | Penduduk | Perjalanan, hari biasa | Perjalanan, Kataka hilang | Di luar batas waktu, hari biasa | Di luar batas waktu, Kataka hilang |
+|---|---|---|---|---|---|
+| **Musim kemarau** | | | | | |
+| Kahaungu Eti | 9.282 | 26,1 | 35,1 | 0,3 | 19,9 |
+| Umalulu | 16.334 | 11,8 | 11,9 | 15,6 | 54,1 |
+| Pandawai | 16.496 | 20,3 | 20,3 | 71,0 | 84,3 |
+| 42 kecamatan lainnya | | tidak berubah | | tidak berubah | |
+| **Musim hujan** | | | | | |
+| Kahaungu Eti | 9.282 | 40,1 | 54,0 | 92,8 | 486,6 |
+| Umalulu | 16.334 | 14,8 | 14,9 | 67,2 | 247,4 |
+| Paberiwai | 4.953 | 30,7 | 31,4 | 158,0 | 243,5 |
+| Pandawai | 16.496 | 24,2 | 24,2 | 165,7 | 174,0 |
+| 41 kecamatan lainnya | | tidak berubah | | tidak berubah | |
+
+Perjalanan dalam menit, dibobot dengan penduduk. Kahaungu Eti, kecamatan Kataka sendiri, paling merasakan kehilangan
+itu: pada musim hujan penduduknya menempuh 14 menit lebih lama, dan penduduk di luar batas waktu berubah dari 92,8
+menjadi 486,6. Di Pandawai perjalanannya nyaris tidak bergeser, tetapi lebih banyak penduduknya yang akhirnya berada
+di luar batas waktu: mereka yang sebelumnya sudah dekat dengan batas waktu.
+
+Pulau secara keseluruhan nyaris tidak merasakannya. Perjalanan ke puskesmas terdekat, dibobot dengan penduduk,
+berubah dari 11,76 menjadi 11,86 menit pada musim kemarau, dan dari 17,21 menjadi 17,37 pada musim hujan (ledger L122).
+Rata-rata atas 825.000 penduduk menyembunyikan 6.600 jiwa.
+
+Titik Kataka sendiri berasal dari nama tempat di Bab 2 (ledger L120), jadi zonanya hanya sebaik titik itu.
+
+## 6. Waingapu hilang: banyak penduduk, jarak yang pendek
+
+Sekarang kasus yang sebaliknya. Waingapu memiliki penduduk terbanyak yang paling dekat dengannya, 72.978. Ulangi
+bagian 5 dengan `"nama" <> 'WAINGAPU'` (ledger L122, L130):
+
+- sebanyak 72.978,3 penduduk harus berpindah, dan perjalanan mereka berubah dari 4,8 menjadi 6,7 menit;
+- sebanyak 71.662,1 di antaranya pergi ke Kambaniru, 2.819 m jauhnya dalam garis lurus, yang bebannya berubah dari
+  31.490 jiwa menjadi 103.152: grafik tambahan penduduknya memiliki satu batang yang tinggi;
+- tiga kecamatan berubah: Kota Waingapu, 45.638 jiwa, dari 4,2 menjadi 6,4 menit, Kanatang dari 10,9 menjadi 12,8,
+  dan Kambera dari 4,4 menjadi 4,7. Penduduk di luar batas waktu tidak berubah di kecamatan mana pun, dan tetap 807,5
+  dan 4.871,8 di seluruh pulau (ledger L121).
+
+Jadi kehilangan mana yang paling merugikan? Dihitung menurut penduduk di luar batas waktu, Kataka. Dihitung menurut
+penduduk yang harus berpindah, atau menurut beban puskesmas yang menampung mereka, Waingapu, dengan penduduk sebelas
+kali lebih banyak. Sebuah rencana memerlukan kedua jawaban itu.
+
+## 7. Hari yang terganggu: satu jembatan hilang
+
+Sekarang misalkan yang hilang bukan bangunan, melainkan jembatan, yang runtuh karena banjir atau gempa bumi. Musim
+hujan di Bab 9 menutup sungai kecuali di tempat jalan menyeberang lewat jembatan. Hilangkan satu jembatan seperti
+itu: sungai di tempat itu pun tertutup. Dari 307 perlintasan di `river_crossings`, 76 adalah jembatan pada jalan
+trunk, primary, atau secondary (ledger L123). Skrip pemeriksaan menutup setiap jembatan itu bergiliran, satu per
+satu, dan menjalankan Bab 10 lagi. Yang paling merugikan dilalui jalan secondary `Jalan Kenanggar - Nggongi` di atas
+`Luku Laau`, `fid` 41. Untuk menutupnya sendiri:
+
+1. **Extract by expression** pada `river_crossings`: `"fid" = 41`. **Vector geometry > Buffer**, **Distance**
+   150, seperti untuk `closed_crossings` di Bab 9.
+2. Salin `barrier.tif` ke `barrier_bridge.tif` (**Raster > Conversion > Translate (convert format)**), agar
+   penghalang Bab 9 tetap utuh.
+3. **Rasterize (overwrite with fixed value)**: buffer itu ke dalam `barrier_bridge`, nilai 1, `-at` di **Additional
+   command-line parameters**.
+4. **Raster calculator**: `"friction_wetroads@1" / ("barrier_bridge@1" = 0)`, disimpan sebagai `friction_bridge.tif`.
+5. Bab 10, bagian 2 sampai 5, pada `friction_bridge`: **r.cost** dari `puskesmas_remote` dan dari `puskesmas_other`,
+   `min()`, **r.grow**, **Warp**, penduduk di luar batas waktu.
+
+Lingkaran itu menutup 8 sel penghalang tambahan, dari 28.494 menjadi 28.502. Pada musim hujan, penduduk di luar batas
+waktu puskesmas berubah dari 4.871,8 menjadi 9.425,2: bertambah 4.553,4, dengan 3.773,0 di antaranya di Kecamatan
+Karera dan 778,7 di Pinu Pahar (ledger L123). Itu lebih dari enam kali dampak kehilangan puskesmas yang paling
+merugikan, Kataka, pada musim yang sama. Penduduk yang sama sekali tidak memiliki waktu tempuh tetap 431,6: mereka
+masih bisa memutar, tetapi tidak dalam batas waktu.
+
+Jembatan tidak menghilangkan puskesmas, tetapi dapat mengubah puskesmas mana yang terdekat. Ukurlah dengan cara
+bagian 5 mengukur Kataka:
+
+6. **r.cost** dari seluruh `puskesmas` pada `friction_bridge`, dengan kedua output, `time_bridge.tif` dan
+   `alloc_bridge.tif`; **Raster calculator** `("time_bridge@1" - "time_all_wet@1") / 60`, disimpan sebagai
+   `minutes_added_bridge.tif`.
+7. Bagian 5, langkah 7 sampai 14, dengan `alloc_bridge` dan `puskesmas` (setiap puskesmas mempertahankan nomor
+   zonanya), terhadap hari biasa musim hujan: `puskesmas_people_wet`, `trip0_wet`, dan `out_pk_wet_sum`. Penduduk di
+   luar batas waktu setelah kehilangan adalah hasil langkah 5.
+8. Bagian 5, langkah 4 sampai 6, pada hari biasa musim hujan dan hari ketika jembatan hilang: `alloc_all_wet` dan
+   `alloc_bridge` sebagai `zones_all_wet` dan `zones_bridge`, `minutes_added_bridge` sebagai `changed_bridge`,
+   `time_all_wet` dan `time_bridge`.
+
+![Seluruh pulau pada musim hujan, dengan kelas yang sama: (1) hari biasa, (2) hari ketika jembatan di atas Luku Laau hilang. Garis abu-abu adalah area layanan; garis putus-putus menandai tempat perjalanan bertambah panjang.](images/15-bridge-island.png){fig-alt="Dua peta seluruh pulau pada musim hujan, satu di atas yang lain, bertanda 1 dan 2, dalam empat warna yang sama, lebih biru daripada musim kemarau, dengan puskesmas sebagai titik hitam dan banyak garis area layanan abu-abu tipis. Garis hitam putus-putus melingkupi sebuah wilayah kecil di pantai selatan Sumba Timur. Pada peta 1 wilayah itu sebagian besar kuning dan hijau; pada peta 2 sebuah tanda silang menandai jembatan dan wilayah di baratnya menjadi biru tua. Di mana pun di luar garis putus-putus, kedua peta tampak sama."}
+
+Perjalanan bertambah panjang di 141,8 km², 1,3% pulau ini, semuanya di dalam garis putus-putus (ledger L132). Sebanyak tiga area layanan berubah, milik
+Nggongi, Lailunggi, dan Kananggar; 57 lainnya tetap seperti semula (ledger L133). Bagian Sumba lainnya mengalami hari
+hujan yang sama seperti sebelumnya. Lebih dekat:
+
+![Menit yang bertambah pada perjalanan ke puskesmas terdekat bila jembatan di atas Luku Laau hilang, pada musim hujan. Di luar wilayah berwarna, tidak ada yang berubah.](images/15-bridge.png){fig-alt="Peta pantai selatan Sumba Timur dengan sungai berwarna biru dan garis pantai sebagai garis hitam. Sebuah tanda silang hitam menandai jembatan di atas sungai tepat di barat NGGONGI. Di barat sungai itu sampai ke pantai, sebuah wilayah luas berwarna merah tua, bertambah lebih dari 60 menit, di beberapa tempat dibatasi pita-pita tipis 20 sampai 60, 10 sampai 20, dan lebih sedikit menit; sebuah jalur di timur NGGONGI di sepanjang pantai juga berwarna. LAILUNGGI terletak di barat laut, di luar wilayah berwarna, dan NGADU NGALA di timur. Bagian peta lainnya tidak berwarna: tidak ada perubahan."}
+
+Penduduk sel-sel di barat sungai itu tadinya milik Nggongi, di seberang jembatan. Tanpa jembatan itu, sebanyak
+4.345,1 di antaranya lebih dekat dalam waktu ke Lailunggi, yang penduduknya berubah dari 3.286 menjadi 7.619, dan
+perjalanan mereka berubah dari 42,1 menit menjadi 222,7. Bagi 4.507,0 penduduk, perjalanannya bertambah lebih dari
+satu jam; sel-sel terjauh bertambah 296,1 menit, karena harus memutar jauh (ledger L131).
+
+Per kecamatan (ledger L131):
+
+| Kecamatan | Penduduk | Perjalanan, hari biasa | Perjalanan, jembatan hilang | Di luar batas waktu, hari biasa | Di luar batas waktu, jembatan hilang |
+|---|---|---|---|---|---|
+| Karera | 8.379 | 29,0 | 122,1 | 434,3 | 4.207,3 |
+| Pinu Pahar | 6.720 | 83,1 | 90,7 | 916,5 | 1.695,2 |
+| 43 kecamatan lainnya | | tidak berubah | | tidak berubah | |
+
+Di Karera, perjalanan penduduknya berubah dari setengah jam menjadi dua jam, dan separuh dari mereka akhirnya berada
+di luar batas waktu. Perjalanan di seluruh pulau berubah dari 17,21 menjadi 18,22 menit.
+
+Jembatan-jembatan lainnya (ledger L123):
+
+| Jembatan (`fid`) | Jalan | Sungai | Tambahan penduduk di luar batas waktu |
+|---|---|---|---|
+| 41 | `Jalan Kenanggar - Nggongi` | `Luku Laau` | 4.553,4 |
+| 42 | secondary, tanpa nama | `Luku Robu` | 1.335,1 |
+| 136 | `Jalan Nggonggi - Wahang - Malahar` | `Luku Waihungu` | 1.184,9 |
+| 186 | `Jalan Melolo - Baing` | `Luku Laiwila` | 113,8 |
+| 169 | secondary, tanpa nama | `Luku Kataka` | 69,6 |
+
+Dari 76 jembatan, 27 membuat setidaknya satu orang berada di luar batas waktu dan 49 tidak mengubah apa pun.
+Angka-angka ini bertumpu pada skenario Bab 9, ketika sungai pada musim hujan hanya dapat diseberangi oleh jalan
+yang memiliki tag jembatan: di tempat orang dapat mengarungi sungai atau ada perahu penyeberangan, kehilangannya lebih
+kecil. Dalam skenario itu, dua dari tiga jembatan yang paling merugikan berada di jalan yang dinamai menurut Nggongi
+(`fid` 41) dan Malahar (`fid` 136), keduanya puskesmas Sangat Terpencil di Sumba Timur.
+
+## 8. Dibandingkan berdampingan
+
+Hari-hari biasa dan ketiga kehilangan, masing-masing diukur dengan cara yang sama (ledger L121 sampai L123, L129
+sampai L131):
+
+| | Penduduk di luar batas waktu | Perjalanan seluruh pulau, menit | Penduduk dengan puskesmas baru | Kecamatan yang berubah | Tambahan terbesar |
+|---|---|---|---|---|---|
+| Hari biasa, musim kemarau | 807,5 | 11,76 | | | |
+| Kataka hilang, musim kemarau | 878,8 | 11,86 | 6.587,7 | 3 | Melolo, 3.989,5 |
+| Waingapu hilang, musim kemarau | 807,5 | 11,92 | 72.978,3 | 3 | Kambaniru, 71.662,1 |
+| Hari biasa, musim hujan | 4.871,8 | 17,21 | | | |
+| Kataka hilang, musim hujan | 5.539,6 | 17,37 | 7.962,9 | 4 | Melolo, 7.610,7 |
+| Jembatan Luku Laau hilang, musim hujan | 9.425,2 | 18,22 | 4.345,1 | 2 | Lailunggi, 4.332,4 |
+
+Setiap kehilangan membiarkan setidaknya 41 dari 45 kecamatan seperti pada hari biasa, dan menggeser perjalanan di
+seluruh pulau paling banyak sekitar satu menit. Di tempat kehilangan itu memang mengubah sesuatu, perubahannya besar:
+perjalanan di Karera menjadi empat kali lebih lama, atau satu puskesmas melayani penduduk tiga kali lipat. Rencana
+untuk kehilangan seperti itu dimulai dari kecamatan dan puskesmasnya, bukan dari rata-rata pulau.
+
+## 9. Pemeriksaan: kehilangan secara manual
+
+Model harus memberi hasil yang sama dengan langkah-langkah Bab 10 bila puskesmas itu dikeluarkan. Untuk Kataka pada
+musim kemarau: **Extract by expression** pada `puskesmas_remote`, `"nama" <> 'KATAKA'` (tersisa 39), **r.cost**, dan
+**Raster calculator** `min("time_other@1" - 3600, "time_left@1" - 7200)`, lalu **r.grow**, **Warp**, dan penduduk
+di luar batas waktu: 878,8196, sama dengan 878,8 dari model. Tanpa **Fill NoData cells**, model memberi hasil yang
+sama, pada musim kemarau maupun musim hujan (5.539,5893): setiap sel masih dapat menjangkau puskesmas dari kelas
+Kataka (ledger L121).
+
+Dan jumlah penduduknya cocok. Di bagian 1, penduduk semua zona ditambah penduduk tanpa puskesmas menjadi 825.475,6
+penduduk pulau ini (ledger L120). Di bagian 5 dan 6, penduduk yang berpindah sama dengan tambahan penduduk yang
+diterima puskesmas lainnya (ledger L122), dan di bagian 7 penduduk yang hilang dari Nggongi sama dengan tambahan yang
+diterima Lailunggi dan Kananggar, 4.345,1 (ledger L131). Field `gain` Anda menunjukkan hal yang sama: tambahan di
+setiap tabel berjumlah minus satu-satunya baris yang kehilangan penduduk, dan `gain` sesuai dalam selisih 0,05 dengan
+penduduk setiap zona yang dihitung sel demi sel (ledger L130).
+
+## Checkpoint
+
+Anda siap untuk Bab 16 bila semua hal ini benar:
+
+1. `puskesmas_people` berisi 60 puskesmas, dengan Waingapu pertama, 72.978, penduduknya bersama 423,1 berjumlah
+   825.475,6, dan **Bar plot**-nya menampilkan mereka dari yang terbesar.
+2. `kecamatan_reach` memiliki `trip0`, dengan Pinu Pahar 43,6 menit dan Kota Waingapu 4,2.
+3. Model kehilangan tanpa ada yang hilang memberi 807,5, dan `loss_dry` menempatkan Kataka pertama dengan 878,8.
+4. Bila Kataka hilang, 6.587,7 penduduk harus berpindah pada musim kemarau, perjalanan mereka berubah dari 25,1
+   menjadi 38,1 menit, dan tiga kecamatan berubah. Di seluruh pulau, `changed_kataka` adalah satu-satunya tempat
+   kedua peta berbeda.
+5. Bila jembatan di atas Luku Laau hilang pada musim hujan, 4.345,1 penduduk mendapat puskesmas terdekat yang baru,
+   dan perjalanan di Karera berubah dari 29,0 menjadi 122,1 menit.
+6. Anda dapat menjelaskan mengapa Kataka dan Waingapu sama-sama "kehilangan yang paling merugikan", dan mengapa
+   rata-rata pulau tidak memperlihatkan keduanya.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Pemeriksaan tanpa ada yang hilang tidak memberi 807,5 | **Puskesmas left** mempertahankan fitur yang berpotongan dengan titik yang hilang, bukan yang lainnya | **Where the features** `disjoint` |
+| `puskesmas_people` tidak memiliki `sum` di baris mana pun | `zone_1`, bilangan bulat, di-join ke `zone`, bilangan desimal | join ke `zone_id`, yang dibuat dengan Field calculator sebagai Integer |
+| `sum` hasil join milik puskesmas yang salah | join pada `fid`: setelah satu puskesmas dikeluarkan, zona dan `fid` berbeda | join pada `zone_1` hasil sampling |
+| **Bar plot** berhenti dengan pesan tentang plotly | Python pada QGIS ini tidak memiliki plotly | pasang plotly untuk Python yang dipakai QGIS; plotly sudah disertakan dalam instalasi OSGeo4W yang dipakai di sini |
+| Batang-batang grafik tidak berurutan | **Bar plot** menggambar fitur menurut urutannya di layer | **Order by expression** lebih dulu |
+| Satu batang terlalu tinggi dan keluar dari urutan | dua puskesmas sama-sama bernama TANARARA, dan batang-batangnya bertumpuk | field `label` dengan kabupaten sebagai kategori |
+| `gain` sama dengan minus `sum` di setiap baris | join tidak mencocokkan apa pun: `after_sum` kosong | join pada `kode`, bukan pada `fid` atau `zone_1` |
+| Garis putus-putus `changed_kataka` membingkai seluruh pulau | **Polygonize** juga mempertahankan sel bernilai 0 | **Extract by expression** `"DN" = 1` sebelum **Dissolve** |
+| Kedua peta pulau berbeda warna di mana-mana | `time_left` memiliki kelasnya sendiri | **Styles > Copy Style** dari `time_all`, lalu **Paste Style** |
+| Menutup jembatan mengubah hasil Bab 9 | `barrier.tif` sendiri yang ditulisi | salin dulu, tulis ke salinannya |
+
+## Selanjutnya
+
+Bab 16 mengubah hasil-hasil ini menjadi peta dan laporan untuk orang-orang yang tidak akan pernah membuka QGIS.

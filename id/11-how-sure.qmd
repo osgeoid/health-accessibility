@@ -1,0 +1,312 @@
+---
+title: "Bab 11: Seberapa yakin kita"
+glance:
+  build: "empat friksi tambahan dan lima hitungan tambahan penduduk yang tinggal lebih dari 2 jam dari rumah sakit, dijalankan secara batch, tabel seberapa jauh setiap hitungan bergeser, dan `kabupaten_routes`: hitungan musim hujan per kabupaten, dijumlahkan dengan empat cara yang hasilnya sama"
+  needs: "proyek `sumba.qgz` dari Bab 10, dengan `friction_walk.tif` (Bab 8), `friction_dry.tif` dan `roads_sorted` (Bab 9), `people_over_hospital.tif`, `people_over_hospital_wet.tif` dan `desa_reach` (Bab 10); `hospitals_net` (Bab 7) dan `sumba_ghsl_2025` (Bab 4)"
+  time: "sekitar 90 menit"
+  level: "menengah; Bab 1 sampai 10 sudah selesai"
+translated-from: ac413a949c35
+---
+
+# Bab 11: Seberapa yakin kita
+
+Bab 10 menghitung 1.992 jiwa yang tinggal lebih dari 2 jam dari rumah sakit pada musim kemarau. Angka itu bertumpu
+pada pilihan-pilihan yang dibuat di sepanjang jalan: kecepatan jalan dari Bab 6, kecepatan berjalan kaki dari Bab 8,
+titik fasilitas dari Bab 2, dan grid penduduk dari Bab 4. Bab ini mengubahnya satu per satu lalu menghitung ulang,
+untuk melihat pilihan mana yang paling menentukan jawabannya. Menjalankan ulang serangkaian tool untuk beberapa input
+adalah kegunaan **batch processing** (pemrosesan batch).
+
+Lalu bab ini menjumlahkan penduduk dari Bab 10 per kabupaten dengan empat cara, yaitu dengan Zonal statistics,
+ekspresi `aggregate()`, ekspresi `overlay_contains()` dan virtual layer, lalu memeriksa bahwa hasilnya sama.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- menjalankan satu tool berkali-kali dengan **Run as Batch Process**, mengisi satu kolom dengan **Fill Down**, dan
+  menyimpan batch untuk dijalankan lagi;
+- membuat friksi dengan kecepatan jalan lain atau kecepatan berjalan kaki lain;
+- menjelaskan input mana yang paling menentukan hitungan penduduk yang tidak terjangkau, dan menyajikan hitungan itu
+  sebagai rentang;
+- membaca **Raster layer statistics** untuk beberapa raster sekaligus di **Results Viewer**;
+- menjumlahkan desa menjadi kabupaten dengan `aggregate()`, `overlay_contains()` dan virtual layer, dan menjelaskan
+  mengapa `overlay_intersects()` menjumlahkan terlalu banyak.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 10 dan buka `sumba/sumba.qgz`. Di `sumba/data` Anda memerlukan file
+`friction_walk.tif` (Bab 8), `friction_dry.tif` (Bab 9), serta `over_hospital_grown.tif`,
+`over_puskesmas_grown.tif`, `people_over_hospital.tif` dan `people_over_hospital_wet.tif` (Bab 10); di
+`sumba.gpkg` layer `roads_sorted` (Bab 9), `hospitals_net` (Bab 7), `kabupaten` dan `desa_reach`
+(Bab 10); serta layer `sumba_population_2025` dan `sumba_ghsl_2025` (Bab 4).
+
+## 1. Apa yang bisa berbeda
+
+| Input | Yang dipakai Bab 10 | Yang dicoba bab ini |
+|---|---|---|
+| Kecepatan jalan | kecepatan setiap kelas jalan, Bab 6 (ledger L55) | setiap jalan 25% lebih lambat, dan 25% lebih cepat |
+| Kecepatan berjalan kaki | fungsi Tobler dikali 0,6, Bab 8 | berjalan kaki 25% lebih lambat, dan 25% lebih cepat |
+| Letak fasilitas | titiknya dari Bab 2 | setiap fasilitas pada simpul jalannya dari Bab 7; puskesmas tanpa 21 puskesmas yang titiknya berasal dari desa atau kecamatan |
+| Tempat tinggal penduduk | WorldPop | GHSL (Bab 4) |
+
+Angka 25% adalah langkah bulat yang dipilih untuk menguji, bukan galat kecepatan yang terukur. Setiap uji mengubah
+satu input dan mempertahankan input lainnya seperti di Bab 10, pada musim kemarau. Anda akan menjalankan hitungan
+penduduk yang tinggal lebih dari 2 jam dari rumah sakit untuk setiap uji; hitungan di luar batas waktu puskesmas
+memerlukan dua **r.cost** untuk setiap uji (Bab 10, bagian 2), dan skrip pemeriksaan sudah menjalankannya untuk Anda
+(bagian 6).
+
+## 2. Empat friksi tambahan
+
+1. Buka **Field Calculator** pada `roads_sorted` (Bab 9) dan tambahkan dua field, **Decimal number**:
+   `road_s_slow` sebagai `360 / (0.75 * "speed")` dan `road_s_fast` sebagai `360 / (1.25 * "speed")`. Jalan yang
+   25% lebih lambat memerlukan 1 / 0,75 kali jumlah detiknya. `roads_sorted` sudah berurutan, yang paling lambat
+   lebih dulu; satu faktor yang sama untuk setiap jalan mempertahankan urutan itu, sehingga jalan tercepat di sebuah
+   sel tetap yang berlaku (ledger L98).
+2. **Raster calculator**, dua kali: `"friction_walk@1" / 0.75` disimpan sebagai `friction_walk_slow.tif`, dan
+   `"friction_walk@1" / 1.25` disimpan sebagai `friction_walk_fast.tif`.
+
+Setiap friksi adalah salinan friksi berjalan kaki yang jalannya dituliskan ke dalamnya, seperti di Bab 9. Empat
+salinan, empat kali penulisan: batch pertama. Buka **Processing Toolbox > GDAL > Raster conversion > Translate
+(convert format)** dan klik **Run as Batch Process…** di bagian bawah dialog. Setiap baris tabel adalah satu kali
+proses. Klik **Add row** (tanda tambah hijau) sampai ada empat baris, isi seperti di bawah, dan centang **Load layers
+on completion** di bawah tabel:
+
+| Input layer | Converted |
+|---|---|
+| `friction_walk` | `sumba/data/friction_road_slow.tif` |
+| `friction_walk` | `sumba/data/friction_road_fast.tif` |
+| `friction_walk_slow` | `sumba/data/friction_dry_walk_slow.tif` |
+| `friction_walk_fast` | `sumba/data/friction_dry_walk_fast.tif` |
+
+Klik **Run**. Lalu lakukan hal yang sama untuk **GDAL > Vector conversion > Rasterize (overwrite with attribute)**:
+**Input vector layer** `roads_sorted` di baris pertama, lalu klik **Autofill…** di atas kolom itu dan pilih **Fill
+Down** untuk menyalinnya ke baris-baris lainnya.
+
+| Input vector layer | Input raster layer | Field to use for burn in value |
+|---|---|---|
+| `roads_sorted` | `friction_road_slow` | `road_s_slow` |
+| `roads_sorted` | `friction_road_fast` | `road_s_fast` |
+| `roads_sorted` | `friction_dry_walk_slow` | `road_s` |
+| `roads_sorted` | `friction_dry_walk_fast` | `road_s` |
+
+Dibandingkan dengan `friction_dry`, sel jalan di `friction_road_slow` memerlukan waktu 1,3333 kali lebih lama dan sel
+lainnya sama; di `friction_dry_walk_slow` sebaliknya. Pasangan yang cepat memberikan 0,8 (ledger L98).
+
+## 3. Batch r.cost
+
+Buka **r.cost** dan klik **Run as Batch Process…**. Lima baris: empat friksi baru dari `hospitals`, dan friksi dari
+Bab 10 dari `hospitals_net`, yaitu rumah sakit yang dipindahkan ke simpul jalannya di Bab 7.
+
+| Unit cost layer | Start points | Cumulative cost |
+|---|---|---|
+| `friction_road_slow` | `hospitals` | `sumba/data/time_hospital_road_slow.tif` |
+| `friction_road_fast` | `hospitals` | `sumba/data/time_hospital_road_fast.tif` |
+| `friction_dry_walk_slow` | `hospitals` | `sumba/data/time_hospital_walk_slow.tif` |
+| `friction_dry_walk_fast` | `hospitals` | `sumba/data/time_hospital_walk_fast.tif` |
+| `friction_dry` | `hospitals_net` | `sumba/data/time_hospital_on_road.tif` |
+
+Atur **Use the 'Knight's move'** dan **Keep null values** menjadi **Yes** di baris pertama dan gunakan **Fill Down**
+untuk kedua kolom itu. Biarkan **Cost allocation map** dan **Movement directions** kosong di setiap baris, dan
+centang **Load layers on completion**.
+
+![r.cost sebagai batch: satu baris untuk setiap uji. Kolom output, Cumulative cost, ada lebih ke kanan; gulir tabel untuk mencapainya.](images/11-batch.png){fig-alt="Dialog batch r.cost dengan lima baris bernomor di bawah sederet tombol Autofill. Unit cost layer berisi friction_road_slow, friction_road_fast, friction_dry_walk_slow, friction_dry_walk_fast dan friction_dry; kolom Knight's move dan Keep null values berisi Yes; Start points berisi hospitals di empat baris dan hospitals_net di baris terakhir. Load layers on completion dicentang."}
+
+Ada dua hal lagi di dialog batch. Tombol **Save** (ikon disket) dan **Open** (ikon folder) di atas tabel menyimpannya
+sebagai file `.json`,
+sehingga batch yang sama dapat dijalankan lagi setelah sebuah input berubah. Dan klik pada **…** di sel output
+menawarkan **Autofill settings**: **Fill with numbers**, atau **Fill with parameter values**, yang menamai setiap file
+menurut salah satu parameter di barisnya.
+
+Seberapa jauh fasilitasnya berpindah? Rumah sakit di `hospitals_net` terletak dengan median 33 m dari titiknya, paling
+jauh 71 m. Puskesmas di `puskesmas_net` terletak dengan median 66 m, tetapi delapan di antaranya lebih dari 500 m, dan
+satu sejauh 2.802 m (ledger L99).
+
+## 4. Sisa rangkaian, batch demi batch
+
+Langkahnya sama dengan Bab 10, masing-masing berupa batch lima baris, satu untuk setiap raster `time_hospital_` dari
+bagian 3:
+
+1. **r.grow**: **Radius of buffer in raster cells** `2.5`, **Metric** `euclidean`, disimpan sebagai
+   `time_hospital_road_slow_grown.tif` dan seterusnya.
+2. **Warp (reproject)**: **Target CRS** EPSG:4326, **Nearest Neighbour**, resolusi `0.00083333333`, extent dari
+   `sumba_population_2025`, disimpan sebagai `..._grown_4326.tif`. Isi baris pertama dan gunakan **Fill Down** untuk
+   semua kolom kecuali input dan output.
+3. **Raster calculator**: di setiap baris, **Reference layer(s)** `sumba_population_2025` dan raster `_grown_4326`
+   baris itu, dan ekspresinya, untuk baris pertama
+
+   ```
+   "sumba_population_2025@1" * ("time_hospital_road_slow_grown_4326@1" > 7200)
+   ```
+
+   disimpan sebagai `people_hospital_road_slow.tif` dan seterusnya.
+
+Kali ini **r.grow** dijalankan pada waktu tempuh itu sendiri, bukan pada detik yang melewati batas waktu seperti di
+Bab 10. Tool ini menyalin nilainya ke sel-sel di sekitarnya, sehingga menguji `> 7200` sesudahnya memberikan sel yang
+sama dengan menguji `> 0` pada `over_hospital`.
+
+Lalu **Raster analysis > Raster layer statistics** sebagai batch enam baris: `people_over_hospital` dari Bab 10 dan
+lima raster `people_hospital_` yang baru. Tool yang hasilnya berupa angka memberikan ringkasan di akhir sebuah batch:
+buka **Processing > Results Viewer** dan klik dua kali entri `rasterlayerstatistics [summary]`. Entri itu
+mencantumkan **Parameters** dan **Results** setiap baris, di antaranya **Sum**.
+
+## 5. Apa yang menggeser hitungan
+
+Penduduk di luar batas waktu pada grid penduduk, musim kemarau:
+
+| Uji | Lebih dari 2 jam dari rumah sakit | Rata-rata perjalanan ke rumah sakit, menit |
+|---|---|---|
+| Bab 10 | 1.992 | 25,45 |
+| jalan 25% lebih lambat | 6.518 (3,27 kali) | 33,19 |
+| jalan 25% lebih cepat | 1.280 (0,64 kali) | 20,80 |
+| berjalan kaki 25% lebih lambat | 3.443 (1,73 kali) | 26,18 |
+| berjalan kaki 25% lebih cepat | 1.267 (0,64 kali) | 25,00 |
+| rumah sakit pada simpul jalannya | 1.975 (0,99 kali) | 25,12 |
+
+Rata-rata perjalanan, yang dibobot dengan penduduk seperti di Bab 10, bergeser beberapa menit. Hitungan penduduk yang
+tinggal lebih dari 2 jam bergeser dengan faktor hingga 3 (ledger L100). Rata-rata tersusun dari setiap perjalanan,
+yang sebagian besar pendek. Hitungan di luar batas waktu hanya tersusun dari perjalanan yang panjang, dan 25% dari
+perjalanan yang panjang berarti banyak menit. Jadi jumlah penduduk yang tidak terjangkau jauh kurang pasti daripada
+perjalanan pada umumnya.
+
+Memindahkan rumah sakit ke simpul jalannya nyaris tidak mengubah apa pun: rumah sakit itu berpindah paling jauh 71 m.
+
+## 6. Puskesmas, dari skrip pemeriksaan
+
+Uji yang sama untuk batas waktu puskesmas memerlukan, untuk setiap uji, **r.cost** dari `puskesmas_remote` dan dari
+`puskesmas_other` serta kalkulator dari Bab 10, bagian 2. `qgis/check_ch11.py` menjalankan semuanya (ledger L100):
+
+| Uji | Di luar batas waktu puskesmas, 60 atau 120 menit | Rata-rata perjalanan ke puskesmas terdekat, menit |
+|---|---|---|
+| Bab 10 | 808 | 11,75 |
+| jalan 25% lebih lambat | 1.058 (1,31 kali) | 14,75 |
+| jalan 25% lebih cepat | 661 (0,82 kali) | 9,92 |
+| berjalan kaki 25% lebih lambat | 1.680 (2,08 kali) | 12,60 |
+| berjalan kaki 25% lebih cepat | 250 (0,31 kali) | 11,21 |
+| puskesmas pada simpul jalannya | 697 (0,86 kali) | 10,16 |
+| tanpa 21 puskesmas yang ditempatkan dari desa atau kecamatan | 811 (1,00 kali) | 13,38 |
+
+Untuk rumah sakit, kecepatan jalan paling menggeser hitungan; untuk puskesmas, kecepatan berjalan kaki. Melewatkan 21
+puskesmas yang titiknya paling tidak pasti, sepertiga dari semuanya, menambah 1,6 menit pada rata-rata perjalanan
+tetapi hanya 3 jiwa pada hitungan di luar batas waktu: 39 puskesmas yang tersisa masih menjangkau hampir semua
+penduduk dalam batas waktunya pada musim kemarau.
+
+Untuk mencobanya sendiri, ekstrak `puskesmas_remote` dan `puskesmas_other` dari `puskesmas_net` dengan ekspresi dari
+Bab 10, jalankan **r.cost** dari masing-masing pada `friction_dry`, dan ikuti Bab 10 mulai bagian 2.
+
+## 7. Penduduk yang mana: GHSL
+
+Grid penduduk juga merupakan input. Bab 4 menemukan bahwa GHSL dan WorldPop berdekatan untuk seluruh pulau, tetapi
+tidak desa demi desa (ledger L43). Untuk menghitung dengan GHSL, pindahkan waktu tempuh ke gridnya seperti Bab 10
+memindahkannya ke grid WorldPop:
+
+1. **Warp (reproject)** dari `over_hospital_grown`: **Target CRS** berupa CRS `sumba_ghsl_2025` (World Mollweide,
+   ESRI:54009), **Nearest Neighbour**, resolusi `100`, extent **Calculate from Layer > sumba_ghsl_2025**. Disimpan
+   sebagai `over_hospital_grown_ghsl.tif`. Lakukan hal yang sama untuk `over_puskesmas_grown`.
+2. **Raster calculator**: `"sumba_ghsl_2025@1" * ("over_hospital_grown_ghsl@1" > 0)`, dan hal yang sama untuk
+   puskesmas.
+
+| Grid penduduk | Lebih dari 2 jam dari rumah sakit | Di luar batas waktu puskesmas | Penduduk pada grid |
+|---|---|---|---|
+| WorldPop | 1.992 (0,24%) | 808 (0,10%) | 825.476 |
+| GHSL | 745 (0,09%) | 266 (0,03%) | 848.641 |
+
+GHSL menghitung penduduk yang tidak terjangkau sekitar sepertiga dari WorldPop, dengan penduduk pulau yang lebih
+banyak (ledger L101). Kedua grid menempatkan penduduk pulau yang sama di sel yang berbeda, dan sel-sel yang jauh
+itulah tempat hitungan terbentuk. Pilihan grid menggeser hitungan sebesar kecepatan jalan menggesernya.
+
+Jadi apa yang bisa dikatakan? Pada musim kemarau, lewat jalan dan berjalan kaki, sekitar 750 sampai 6.500 jiwa di
+Sumba tinggal lebih dari 2 jam dari rumah sakit, dan sekitar 250 sampai 1.700 jiwa di luar batas waktu puskesmas:
+jauh di bawah 1% penduduk pulau, mana pun yang diambil. Hitungan yang dilaporkan tanpa rentangnya menyatakan lebih
+banyak daripada yang diketahui input-inputnya.
+
+## 8. Total yang sama dengan empat cara
+
+Bab 10 menemukan 15.341 jiwa di dalam kecamatan yang tinggal lebih dari 2 jam dari rumah sakit pada musim hujan. Di
+sini angka yang sama dihitung per kabupaten, dengan empat cara.
+
+**Zonal statistics.** Jalankan **Zonal statistics** (Sum) pada `kabupaten` dengan `people_over_hospital_wet`, prefiks `out_rs_wet_`, dan simpan ke `sumba.gpkg` sebagai `kabupaten_routes`. Cara ini menghitung sel, seperti di Bab 10.
+
+**Agregat.** Tiga cara lainnya menjumlahkan desa dari `desa_reach`. Buka **Field Calculator** pada
+`kabupaten_routes`, field baru `by_aggregate`, **Decimal number**:
+
+```
+aggregate('desa_reach', 'sum', "out_rs_wet_sum",
+          filter:="kab_kemendagri" = attribute(@parent, 'kab_kemendagri'))
+```
+
+`aggregate()` menjumlahkan field dari layer lain. Di dalam `filter`, nama field tanpa prefiks adalah field
+`desa_reach`, dan `@parent` adalah kabupaten yang sedang dihitung: jadi setiap kabupaten menjumlahkan desa yang
+memuat kodenya.
+
+**Overlay.** Field baru `by_overlay`:
+
+```
+array_sum(overlay_contains('desa_reach', "out_rs_wet_sum"))
+```
+
+`overlay_contains()` mengembalikan, sebagai array, nilai `out_rs_wet_sum` untuk setiap desa yang poligonnya berada di
+dalam kabupaten; `array_sum()` menjumlahkannya. Tidak diperlukan kode, cukup bentuknya.
+
+**Virtual layer.** **Layer > Add Layer > Add/Edit Virtual Layer…**, dan di **Query**:
+
+```sql
+SELECT k.kabupaten, sum(d.out_rs_wet_sum) AS out_rs_wet, count(*) AS desa
+FROM kabupaten_routes k JOIN desa_reach d ON d.kab_kemendagri = k.kab_kemendagri
+GROUP BY k.kabupaten
+```
+
+Klik **Add**. Virtual layer hanya menyimpan query-nya, di dalam proyek; baris-barisnya dibuat dari layer yang
+dibacanya.
+
+![kabupaten_routes: Zonal statistics (out_rs_wet_sum), aggregate() dan overlay_contains(), serta overlay_intersects() sebagai pembanding.](images/11-routes.png){fig-alt="Tabel atribut kabupaten_routes dengan empat baris, satu per kabupaten. Kolom out_rs_wet_sum, by_aggregate dan by_overlay memuat angka yang sama di setiap baris; by_intersects lebih besar di setiap baris."}
+
+![Virtual layer: empat angka yang sama dari SQL, dengan jumlah desa di setiap kabupaten.](images/11-virtual.png){fig-alt="Tabel atribut virtual_layer dengan empat baris: kabupaten, out_rs_wet dan desa."}
+
+| Kabupaten | Zonal statistics | `aggregate()` | `overlay_contains()` | Virtual layer | Desa |
+|---|---|---|---|---|---|
+| Sumba Barat | 78,68 | 78,68 | 78,68 | 78,68 | 74 |
+| Sumba Barat Daya | 15,85 | 15,85 | 15,85 | 15,85 | 175 |
+| Sumba Tengah | 492,15 | 492,15 | 492,15 | 492,15 | 65 |
+| Sumba Timur | 14.754,63 | 14.754,63 | 14.754,63 | 14.754,63 | 156 |
+| Sumba | 15.341,31 | 15.341,31 | 15.341,31 | 15.341,31 | 470 |
+
+## 9. Pemeriksaan: empat cara, satu total
+
+Keempat kolom sama sampai digit terakhir; selisih terbesar dari Zonal statistics, di kabupaten mana pun, adalah
+0,000000, dan desanya berjumlah 470 (ledger L102). Itulah pemeriksaan bab ini, dan pemeriksaan itu berlaku karena dua
+alasan yang masing-masing bisa gagal: setiap desa memiliki kode kabupatennya, dan setiap desa terletak di dalam
+kabupatennya.
+
+Kolom keempat pada gambar tabel adalah jebakan. `overlay_intersects()` sebagai pengganti `overlay_contains()`
+memberikan 15.796,37 untuk pulau, 455 jiwa terlalu banyak, dan menghitung 545 desa, bukan 470: desa yang menyentuh
+batas kabupaten tetangga juga berpotongan dengannya, dan dihitung di keduanya (ledger L102). Bila poligon berbagi
+tepi, `intersects` adalah pertanyaan yang salah.
+
+Virtual layer juga dapat melakukan join berdasarkan bentuk, dengan
+`ON ST_Contains(k.geometry, ST_PointOnSurface(d.geometry))`: setiap desa masuk ke kabupaten yang memuat sebuah titik
+di dalam desa itu. Hasilnya empat angka yang sama (ledger L102).
+
+## Checkpoint
+
+Anda siap untuk Bab 12 bila semua ini benar:
+
+1. `friction_road_slow`, `friction_road_fast`, `friction_dry_walk_slow` dan `friction_dry_walk_fast` sudah ada,
+   dengan jalan di dalamnya.
+2. Ringkasan batch di **Results Viewer** memberikan **Sum** sekitar 6.518 untuk `people_hospital_road_slow` dan
+   1.975 untuk `people_hospital_on_road`.
+3. Anda dapat menjelaskan input mana yang paling menggeser hitungan rumah sakit, dan mana yang paling menggeser
+   hitungan puskesmas.
+4. `kabupaten_routes` memiliki `out_rs_wet_sum`, `by_aggregate` dan `by_overlay` yang sama di setiap baris, dan
+   virtual layer memberikan hasil yang sama.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| `friction_road_slow` sama dengan `friction_walk` | Rasterize menulis ke salinan lain, atau tidak dijalankan | jalankan **Rasterize (overwrite with attribute)** dengan **Input raster layer** `friction_road_slow` |
+| Tidak ada ringkasan di **Results Viewer** | panel itu dibuka dari **Processing > Results Viewer** | buka panelnya; entrinya `rasterlayerstatistics [summary]` |
+| `aggregate()` memberikan jumlah yang sama di setiap baris | `attribute(@parent, ...)` terlewat | filter harus membandingkan kode desa dengan kode induknya |
+| `by_overlay` terlalu besar | `overlay_intersects()` yang dipakai | gunakan `overlay_contains()` |
+| Virtual layer menyatakan sebuah tabel tidak ada | nama layer dieja berbeda | gunakan nama di panel Layers; apit nama yang mengandung spasi dengan tanda kutip ganda |
+
+## Selanjutnya
+
+Setiap hitungan sejauh ini berasal dari rangkaian tutorial ini sendiri. Bab 12 membandingkannya dengan sumber yang
+dibuat secara independen: peta waktu tempuh yang diterbitkan Weiss dkk. pada 2020 untuk seluruh dunia, yang ada di
+`sumba/data` sejak Bab 1. Bab itu memetakan di mana keduanya sesuai dan di mana tidak, lalu bertanya mengapa.

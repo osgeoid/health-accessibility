@@ -1,0 +1,310 @@
+---
+title: "Bab 3: Jaringan jalan yang bisa dipakai"
+glance:
+  build: "layer `roads` di `sumba.gpkg`: sekitar 24.400 garis jalan yang dipotong di setiap persimpangan, masing-masing dengan field `comp`, yaitu kepingan jaringan tempat garis itu berada"
+  needs: "proyek `sumba.qgz` dari Bab 2"
+  time: "sekitar 60 menit"
+  level: "menengah; Bab 1 dan 2 sudah selesai"
+translated-from: c5a4f08d9e24
+---
+
+# Bab 3: Jaringan jalan yang bisa dipakai
+
+Peta jalan belum tentu sebuah jaringan. Di peta, dua jalan yang bersentuhan tampak tersambung. Bagi tool perutean,
+keduanya hanya tersambung jika berbagi satu simpul. Bab ini mengambil 9.928 km jalan yang dimiliki OpenStreetMap
+untuk Sumba, mempertahankan jalan yang bisa dilalui kendaraan, dan menjadikan setiap persimpangan sebuah simpul. Lalu
+bab ini mencari jalan yang tidak tersambung ke mana pun, dan memeriksa seluruh hasilnya dengan tool kedua yang bekerja
+dengan cara berbeda.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- menjumlahkan panjang per kategori dengan virtual field dan **Statistics by categories**;
+- memilih kelas jalan yang bisa dilalui kendaraan, dan menyebutkan apa yang terlewat karenanya;
+- menjalankan tool GRASS dari Processing Toolbox dan membaca log-nya;
+- menghitung kepingan sebuah jaringan dengan `v.net.components`;
+- memotong garis di setiap persimpangan dengan **Split with lines** dan `v.clean`;
+- menemukan ujung jalan yang nyaris bersambung dengan **Validate network**, dan memutuskan apakah perlu disambungkan;
+- memeriksa hasil GRASS dengan tool bawaan QGIS, **Service area (from point)**.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 2 dan buka `sumba/sumba.qgz`. `sumba.gpkg` memuat batas wilayah,
+`hospitals`, dan `puskesmas`. Tool GRASS sudah disertakan dalam QGIS: di **Processing Toolbox** seharusnya Anda
+melihat grup **GRASS**, dan bab ini membutuhkannya.
+
+## 1. Yang dibutuhkan sebuah jaringan
+
+Sebuah rute hanya bisa berbelok dari satu jalan ke jalan lain di simpul yang dimiliki bersama oleh kedua jalan itu.
+Data OpenStreetMap bisa melanggar aturan itu dengan tiga cara:
+
+| Masalah | Tampilannya | Yang dilakukan bab ini |
+|---|---|---|
+| Sebuah jalan bergabung dengan jalan lain di tengah-tengah jalan itu | keduanya bersentuhan di peta, tetapi hanya salah satunya yang berakhir di situ | memotong setiap jalan di setiap persimpangan |
+| Sebuah jalan berakhir beberapa meter sebelum mencapai jalan lain | celah kecil yang baru terlihat saat diperbesar | menemukan celah itu, dan membiarkannya |
+| Sekelompok jalan tidak bersentuhan dengan jalan lain mana pun | jalan-jalan sebuah kampung, atau sebuah jalan tanah, yang terpisah sendiri | menemukan kepingan ini, dan memberi label setiap jalan dengan kepingannya |
+
+Masalah pertama adalah yang terbesar, seperti ditunjukkan bagian 4. Masalah kedua soal penilaian: sebagian celah
+adalah kesalahan pemetaan, sebagian lagi nyata, misalnya jalan yang berhenti di tepi sungai. Masalah ketiga adalah
+fakta tentang data yang harus diketahui bab-bab berikutnya.
+
+## 2. Kelas jalan dan panjangnya
+
+1. Di panel **Browser**, buka `sumba/data/sumba_osm.gpkg` dan seret `roads` ke peta. Ganti nama layer baru itu
+   menjadi `osm_roads`.
+2. Pilih `osm_roads`, buka kalkulator field (Ctrl+I), centang **Create virtual field**, beri nama `km`, tipe
+   **Decimal number (real)**, dan ketik ekspresi `$length / 1000`. Klik **OK**.
+
+`$length` mengukur pada elipsoid proyek, seperti `$area` di Bab 1, sehingga `km` adalah panjang sebenarnya apa pun
+CRS layer-nya. Sekarang jumlahkan panjang itu per kelas jalan. Di **Processing Toolbox**, di bawah **Vector
+analysis**, klik dua kali **Statistics by categories**:
+
+1. **Input layer**: `osm_roads`.
+2. **Field to calculate statistics on**: `km`.
+3. **Field(s) with categories**: `highway`.
+4. Klik **Run**, lalu **Close**.
+
+Buka tabel atribut layer baru `Statistics by category` dan klik judul kolom `sum` dua kali, untuk mengurutkan dari
+yang terpanjang. Gambar ini menyembunyikan kolom-kolom lainnya.
+
+![Kelas jalan OpenStreetMap di Sumba, dengan jumlah way dan panjangnya dalam km, dari yang terpanjang.](images/03-classes.png){fig-alt="Tabel atribut Statistics by category dengan 19 baris, diurutkan menurut sum dari yang terbesar, dengan kolom highway, count, dan sum yang ditampilkan. Baris-baris pertama: residential 5725 way dan 2819.6 km, unclassified 2022 dan 2614.1, tertiary 507 dan 1141.5, track 1643 dan 1136.2, secondary 359 dan 758.6, service 1572 dan 709.4, trunk 207 dan 313.1, path 702 dan 213.8, primary 95 dan 153.0."}
+
+Layer ini memiliki 13.129 way (satuan garis di OpenStreetMap) dan 9.928,3 km (ledger L30). Tag `highway` menyatakan
+jenis setiap way. Sebagian besar panjangnya ada di kelas-kelas kecil: `residential` dan `unclassified` bersama-sama
+lebih dari setengahnya. `trunk`, kelas tertinggi, panjangnya 313 km.
+
+## 3. Jalan yang bisa dilalui kendaraan
+
+Beberapa kelas bukan untuk kendaraan: `path`, `footway`, `bridleway`, `steps`, dan `pedestrian`. Tiga way pendek
+bertag `emergency_access_point` juga tidak disertakan. Di **Processing Toolbox**, di bawah **Vector selection**,
+klik dua kali **Extract by expression**. **Input layer**: `osm_roads`. **Expression**:
+
+```
+"highway" IN ('trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link',
+  'tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'service', 'track')
+```
+
+Klik **Run**. `Matching features` memiliki 12.259 way dan 9.656,2 km. Sebanyak 870 way yang tidak disertakan
+panjangnya 272,1 km, hampir semuanya `path` (702 way, 213,8 km) dan `footway` (125 way, 40,8 km) (ledger L30).
+Berjalan kaki adalah pokok bahasan Bab 8 dan 9.
+
+Simpan `Matching features` ke `sumba.gpkg` seperti sebelumnya: klik kanan, **Export > Save Features As…**,
+**GeoPackage**, **Layer name** `roads_osm`, **CRS** EPSG:9490. Di **Select fields to export**, hilangkan centang
+`km`: jalan-jalan akan dipotong-potong di bagian 5, sehingga panjang yang tersimpan tidak lagi benar. Keluarkan
+`Matching features` dari proyek, dan sembunyikan `osm_roads`.
+
+Dua pilihan dibuat di sini, dan keduanya adalah asumsi yang bisa diuji di bab-bab berikutnya:
+
+- **`track` dipertahankan.** Panjang track 1.136 km, lebih panjang daripada seluruh jalan `secondary`. Bab 6
+  memberinya kecepatan rendah alih-alih mengeluarkannya.
+- **Setiap jalan terbuka ke dua arah.** Sebanyak 160 way, 94,2 km, memiliki `oneway` = `yes` (ledger L30), 1% dari
+  panjang total. Tutorial ini mengabaikannya.
+
+## 4. Jaringan ini terdiri atas berapa kepingan?
+
+Di **Processing Toolbox**, buka **GRASS > Vector (v.\*)** dan klik dua kali **v.net.components**:
+
+1. **Input vector line layer (network)**: `roads_osm`.
+2. **Centers point layer (nodes)**: biarkan kosong.
+3. **Type of components**: **weak**.
+4. Biarkan sisanya apa adanya, dan klik **Run**.
+
+GRASS menyalin layer ke formatnya sendiri, melakukan pekerjaannya, dan menyalin hasilnya kembali. Setelah selesai,
+dialog menampilkan **Log**-nya.
+
+![Log v.net.components. Baris-baris merah menyangkut output titik, yang tetap kosong bila tidak ada titik yang diberikan.](images/03-components-log.png){fig-alt="Tab Log pada dialog v.net.components setelah dijalankan. Tab itu mencantumkan perintah-perintah GRASS, satu baris merah ERROR: Unable to export features. No category index for layer 2, dan catatan bahwa sebuah layer tidak dibuat dengan benar."}
+
+Log memuat galat berwarna merah: `Unable to export features. No category index for layer 2`, dan catatan bahwa layer
+titik `Network_Components_Point` tidak dibuat. Keduanya menyangkut output titik. Output itu tidak punya apa pun untuk
+ditulis bila tidak ada titik yang diberikan, jadi Anda bisa mengabaikannya. Output garis sudah ditambahkan ke peta:
+`Network_Components_Line`, jalan-jalan yang sama dengan field `comp`. Jalan-jalan yang bisa saling mencapai mendapat
+nomor `comp` yang sama: yaitu jalan yang tersambung satu sama lain, secara langsung atau melalui jalan lain.
+
+Ada berapa nomor? Jalankan lagi **Statistics by categories**, pada `Network_Components_Line`, tanpa field untuk
+dihitung dan dengan `comp` sebagai kategori. Tabel baru memiliki satu baris per kepingan: **6.965 baris**
+(ledger L31). Kepingan terbesar panjangnya 870,6 km, 9% dari seluruh jalan. Sebagaimana disimpan OpenStreetMap,
+jalan-jalan Sumba bukan satu jaringan, melainkan hampir tujuh ribu.
+
+![Kepingan-kepingan jaringan di sekitar Waingapu, sebagaimana OpenStreetMap menyimpan jalannya. Setiap warna adalah satu kepingan.](images/03-pieces.png){fig-alt="Peta jalan-jalan Waingapu dengan setiap jalan digambar dengan warna berbeda, banyak di antaranya hanya sepanjang satu blok. Jalan-jalan yang bertemu di persimpangan memiliki warna berbeda."}
+
+Penyebabnya ada pada cara kedua program membaca sebuah garis. Di OpenStreetMap, jalan adalah sebuah way, rangkaian
+titik, dan way lain bisa bergabung dengannya di titik mana pun, tidak hanya di ujungnya. QGIS menggambar keduanya dan
+keduanya bersentuhan. GRASS membuat simpul hanya di ujung garis, seperti ditunjukkan oleh 6.965 kepingan itu. Jalan
+yang bergabung dengan jalan lain di tengah-tengah jalan itu, bagi GRASS, sama sekali tidak tersambung.
+
+## 5. Potong setiap jalan di setiap persimpangan
+
+Dua tool melakukan pemotongan. Satu saja tidak cukup untuk data ini, seperti ditunjukkan di akhir bagian ini.
+
+**Split with lines.** Di **Vector overlay**, klik dua kali **Split with lines**:
+
+1. **Input layer**: `roads_osm`.
+2. **Split layer**: `roads_osm`, layer yang sama. Setiap jalan dipotong di setiap tempat jalan lain bertemu dengannya.
+3. **Split**: klik tombol tiga titik di samping kotaknya, **Save to GeoPackage…**, pilih `sumba/data/sumba.gpkg`, dan
+   ketik nama layer `roads_split`.
+4. Klik **Run**.
+
+Simpan yang satu ini; jangan biarkan sebagai layer sementara. Setiap potongan jalan mempertahankan `fid` jalan
+asalnya, sehingga layer sementara memiliki sekitar 24.350 garis tetapi hanya 12.259 nilai `fid` yang berbeda. GRASS gagal memprosesnya dan melaporkan `Wrong field type for fid` (ledger L32). GeoPackage memberi setiap garis `fid`
+baru.
+
+Jumlah garis yang ditulis **Split with lines** bisa berbeda satu atau dua dari satu proses ke proses berikutnya: delapan kali proses menghasilkan antara 24.353 dan 24.355 (ledger L32). Jumlah garis di bawah ini
+ikut bergeser. Kepingan, panjangnya, dan pemeriksaan di akhir tidak berubah.
+
+**v.clean.** Di **GRASS > Vector (v.\*)**, klik dua kali **v.clean**:
+
+1. **Layer to clean**: `roads_split`.
+2. **Input feature type**: klik tombol tiga titik dan centang hanya **line**.
+3. **Cleaning tool**: centang **break** dan **rmdupl**. `break` memotong garis di tempat garis-garis berpotongan.
+   `rmdupl` menghapus garis yang muncul dua kali, yang dianjurkan manual GRASS setelah `break` (ledger L37).
+4. **Threshold**: `0,0`, satu nilai untuk setiap tool. Kedua tool tidak memakainya (ledger L37).
+5. Klik **Run**.
+
+![v.clean dengan tool break dan rmdupl pada roads_split.](images/03-clean.png){fig-alt="Dialog v.clean. Layer to clean adalah roads_split dalam EPSG:9490, Input feature type adalah line, Cleaning tool menampilkan break,rmdupl, dan Threshold adalah 0,0. Di bawahnya ada output Cleaned dan Errors."}
+
+Log kembali memuat galat tentang sebuah layer, kali ini `No category index for layer 1`, untuk output `Errors`, yang
+tidak ditulis. Output yang penting adalah `Cleaned`: sekitar 24.410 garis, dengan panjang yang sama dengan
+`roads_osm` (ledger L32).
+
+Sekarang hitung lagi kepingannya: **v.net.components** pada `Cleaned`, seperti di bagian 4, dan **Statistics by
+categories** pada `comp`-nya.
+
+![v.net.components pada Cleaned. Threshold 50 hanya dipakai bila layer titik diberikan.](images/03-components.png){fig-alt="Dialog v.net.components. Input vector line layer adalah Cleaned dalam EPSG:9490, Centers point layer kosong, Threshold for connecting centers to the network menampilkan 50.000000, Type of components adalah weak. Di bawahnya ada output Network_Components_Line."}
+
+Jawabannya **21 kepingan** (ledger L32):
+
+| | Garis | Panjang |
+|---|---|---|
+| kepingan terbesar | sekitar 24.190 | 9.605,7 km, 99,5% dari seluruhnya |
+| 20 kepingan lainnya bersama-sama | 222 | 50,3 km |
+
+Kepingan terbesar berikutnya 17,5, 8,7, dan 5,5 km. Ke-20 kepingan kecil itu adalah jalan `service` (121 garis),
+`track` (71), dan `residential` (30).
+
+Mengapa dua tool? Pada data ini, masing-masing saja melewatkan sebagian persimpangan. `v.clean` dengan `break` saja
+menyisakan 37 kepingan, dan 16 kepingan kecil di antaranya masih bersentuhan dengan kepingan terbesar di suatu
+tempat. **Split with lines** saja menyisakan 29 kepingan, 8 di antaranya bersentuhan. Keduanya bersama-sama
+menyisakan 21, dan tidak satu pun bersentuhan dengan kepingan terbesar (ledger L32). Ini diukur pada data, bukan
+disimpulkan dengan nalar: penyebabnya di dalam setiap tool tidak ditelusuri. Bagian 8 memeriksa hasilnya dengan tool
+ketiga.
+
+## 6. Pertahankan nomor kepingan di setiap jalan
+
+Field `comp` ada di `Network_Components_Line`, tetapi layer itu hanya memiliki `fid`, `cat`, dan `comp`. Field-field
+jalan (`highway`, `name`, `bridge`, dan lainnya) ada di `Cleaned`. Satukan keduanya.
+
+Jangan lakukan join (penggabungan) berdasarkan `cat`. `v.net.components` menomori ulang `cat`, satu nomor per garis,
+sehingga `cat` yang sama berarti garis yang berbeda di kedua layer (ledger L33). Lakukan join berdasarkan bentuk:
+kedua layer memiliki garis yang sama. Di **Vector general**, klik dua kali **Join attributes by location**:
+
+1. **Join to features in**: `Cleaned`.
+2. **Features they (geometric predicate)**: centang **equal**, dan hanya itu.
+3. **By comparing to**: `Network_Components_Line`.
+4. **Fields to add**: centang `comp`.
+5. **Join type**: **Take attributes of the first matching feature only (one-to-one)**.
+6. Klik **Run**.
+
+Simpan `Joined layer` ke `sumba.gpkg` sebagai `roads` (EPSG:9490), lalu keluarkan `Joined layer`, `Cleaned`,
+`Network_Components_Line`, dan tabel-tabel statistik dari proyek. Buka tabel atribut `roads` dan filter dengan
+`"comp" IS NULL`: tidak ada baris, jadi setiap jalan memiliki kepingannya.
+
+Beri `roads` gaya yang menampilkan kepingan. Di **Layer Properties > Symbology**, pilih **Categorized**, dan sebagai
+**Value** ketik ekspresi `if("comp" = 1, 'largest', 'other')`. Di sini kepingan terbesar adalah `comp` 1. Periksa
+hal itu di tabel Anda sendiri: nomor yang diberikan GRASS bisa berbeda. Klik **Classify**, dan beri `other` garis
+merah tebal.
+
+![Jaringan jalan Sumba. Abu-abu: kepingan terbesar; merah: 20 kepingan yang tidak tersambung ke mana pun.](images/03-network.png){fig-alt="Peta Sumba dengan jaringan jalan berupa garis abu-abu tipis di atas kecamatan. Beberapa garis merah pendek tersebar di pulau itu, kebanyakan jauh dari kota. Puskesmas dan rumah sakit digambar sebagai titik."}
+
+## 7. Nyaris bersambung
+
+Jalan yang berakhir beberapa meter sebelum mencapai jalan lain adalah celah yang tidak bisa ditutup dengan
+pemotongan. **Validate network**, di bawah **Network analysis**, menemukannya:
+
+1. **Vector layer representing network**: `roads`.
+2. **Minimum separation between nodes and non-noded segments**: `20` meter.
+3. Centang **Only check for errors at end points**.
+4. Klik **Run**.
+
+`Invalid network nodes` memiliki sekitar 140 garis pendek (137 sampai 139 dalam enam kali proses). Setiap garis
+membentang dari ujung sebuah jalan ke jalan lain dalam jarak 20 m yang tidak tersambung dengan ujung itu, dengan teks
+seperti `Node too close to non-noded segment (6.10217 < 20)` (ledger L34). Dengan 10 m ada 23 atau 24; dengan 50 m,
+sekitar 670. Perbesar ke beberapa di antaranya dan Anda akan melihat dua jenis:
+
+- **Overshoot (ujung yang kebablasan), 90.** Jalan bertemu dengan jalan lain, lalu terus beberapa meter melewatinya.
+  Ujungnya adalah jalan buntu sepanjang beberapa meter, dan persimpangannya sendiri ada. Tidak ada yang hilang.
+- **Celah, sekitar 47 sisanya.** Jalan berakhir di dekat jalan lain dan tidak bertemu dengannya dalam jarak 50 m.
+  Jenis inilah yang mungkin berpengaruh.
+
+![Sebuah celah: jalan di kanan berakhir 16 m dari jalan di kiri dan tidak menyentuhnya. Garis biru adalah yang dilaporkan Validate network.](images/03-gap.png){fig-alt="Tampilan dekat dua jalan berwarna abu-abu yang membentang berdampingan dari bawah ke atas. Jalan di kanan berakhir di bagian atas, beberapa meter dari jalan di kiri. Sebuah garis biru pendek menghubungkan ujungnya dengan jalan yang lain."}
+
+Haruskah celah-celah ini ditutup? `v.clean` memiliki tool `snap` yang akan memindahkan ujung-ujung ke jalan
+terdekat. Tutorial ini tidak memakainya, karena dua alasan. Sebuah celah bisa nyata: jalan bisa berhenti di sungai,
+tembok, atau ladang. Selain itu, snapping memindahkan geometri semua garis, bukan hanya garis yang Anda periksa. Uji
+dengan snap 5 m pada `roads_split` menulis sekitar 10.500 fitur ke layer galatnya, memperpendek jaringan 0,5 km, dan
+tidak menyambungkan satu kepingan pun dengan kepingan lain: tetap 21 (ledger L34). Menutup semua celah pun tidak akan
+menyambungkan kepingan-kepingan itu: hanya 2 dari 20 kepingan kecil yang berada dalam jarak 20 m dari kepingan
+terbesar, pada 5,5 dan 18,0 m (ledger L34). Di Bab 9, ketika perjalanan juga dilakukan dengan berjalan kaki, celah
+seperti ini bisa dilintasi.
+
+Ada satu jarak lagi yang perlu diketahui. Puskesmas tidak terletak di jalan: puskesmas adalah titik yang berjarak
+beberapa meter dari jalan. Di **Vector analysis**, **Join attributes by nearest** dengan `puskesmas` sebagai input,
+`roads` sebagai layer kedua, dan satu tetangga, menambahkan field `distance`. Mediannya 68 m. Sebanyak 34 dari 60
+puskesmas berjarak lebih dari 50 m dari jalan, dan 8 lebih dari 500 m, hingga 2,8 km. Setiap titik pusat kecamatan
+dari Bab 2 berjarak lebih dari 50 m dari jalan, sedangkan dari 20 titik yang dipetakan di OpenStreetMap hanya 1 yang
+demikian. Kesebelas rumah sakit semuanya berada dalam jarak 71 m (ledger L35). Jalan terdekat setiap fasilitas ada di
+kepingan terbesar. Ingat angka 50 m ini: itulah threshold bawaan untuk menyambungkan titik ke jaringan di tool jaringan
+GRASS, termasuk `v.net.distance` (ledger L35). Bab 7 akan kembali membahasnya.
+
+## 8. Pemeriksaan: satu area layanan untuk seluruh pulau
+
+GRASS menyatakan kepingan terbesar memiliki 9.605,7 km jalan. Periksa angka itu dengan tool yang membangun
+jaringannya sendiri: **Service area (from point)**, di bawah **Network analysis**. Tool ini bawaan QGIS, bukan GRASS,
+dan menyambungkan dua garis di setiap titik yang dimiliki keduanya, entah ujung garis entah bukan: dijalankan pada
+`roads_osm` yang belum dipotong, tool ini mencapai 9.605,9 km, 0,2 km lebih panjang, dan `roads_osm` secara
+keseluruhan memang 0,2 km lebih panjang daripada `roads` (ledger L36). Dari satu titik awal, tool ini mengembalikan
+setiap jalan yang bisa dicapai dalam batas biaya tertentu. Beri biaya yang lebih besar daripada pulau itu, dan tool
+ini mengembalikan seluruh kepingan tempat titik awal berada.
+
+1. **Vector layer representing network**: `roads`.
+2. **Path type to calculate**: **Shortest**.
+3. **Start point**: klik tombol di samping kotak yang memungkinkan Anda memilih titik di peta, lalu klik di RS Umum
+   Daerah Waingapu, rumah sakit di Waingapu. Atau ketik `856429.27,8929719.70 [EPSG:9490]`.
+4. **Travel cost**: `1000000`, yaitu 1.000 km.
+5. Klik **Run**.
+
+Output `Service area (lines)` adalah satu fitur, tetapi memuat setiap segmen jalan dua kali, sehingga panjangnya
+19.211,5 km (ledger L36). Jalankan **Dissolve** (**Vector geometry**) padanya, tanpa field, untuk menggabungkan kedua
+salinan itu. Lalu pilih `Dissolved`, buka kalkulator field, dan ketik `round($length / 1000, 1)`. Pratinjaunya
+menampilkan panjang.
+
+![Kalkulator field pada Dissolved: area layanan untuk seluruh pulau memiliki 9.605,7 km jalan.](images/03-check.png){fig-alt="Kalkulator field terbuka pada layer Dissolved, dengan ekspresi round($length / 1000, 1) dan pratinjau 9605.7."}
+
+**9.605,7 km**, sama dengan kepingan terbesar yang ditemukan GRASS (ledger L36). Dua tool yang membangun jaringan
+dengan cara berbeda memberikan hasil yang sama sampai desimal terakhir yang ditampilkan. Jika area layanan Anda lebih panjang daripada
+kepingan terbesar Anda, ada persimpangan yang belum terpotong. Jika lebih pendek, titik awalnya tidak berada di
+kepingan terbesar. Klik **Cancel**.
+
+## Checkpoint
+
+Anda siap untuk Bab 4 bila semua hal ini benar:
+
+1. `sumba.gpkg` memuat `roads_osm` (12.259 way), `roads_split` (sekitar 24.350 garis), dan `roads` (sekitar 24.410
+   garis), semuanya dalam EPSG:9490.
+2. `roads` memiliki field `comp`, dan tidak ada baris yang nilainya kosong.
+3. **Statistics by categories** pada `roads` menurut `comp` menghasilkan 21 baris. Kepingan terbesar panjangnya
+   9.605,7 km.
+4. Area layanan dari RS Umum Daerah Waingapu, setelah di-dissolve, sama panjangnya dengan kepingan terbesar:
+   9.605,7 km.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Log `v.net.components` atau `v.clean` menampilkan `No category index` berwarna merah | output titik atau output galat tidak punya apa pun untuk ditulis | tidak perlu apa-apa: output utamanya baik-baik saja |
+| Log `v.clean` menampilkan `Wrong field type for fid` | layer hasil pemotongan dibiarkan sementara | simpan hasil **Split with lines** ke `sumba.gpkg`, lalu jalankan `v.clean` padanya |
+| 37 kepingan, bukan 21 | **Split with lines** terlewat | jalankan dulu, lalu `v.clean` pada hasilnya |
+| Area layanan jauh lebih pendek daripada 9.605,7 km | biayanya terlalu kecil, atau titik awalnya ada di kepingan kecil | biaya `1000000`; mulai di rumah sakit |
+| Area layanan dua kali lebih panjang daripada kepingan terbesar | **Dissolve** terlewat | lakukan dissolve, lalu ukur |
+
+## Selanjutnya
+
+Jalan-jalan kini menjadi satu jaringan, dan 50 km kepingan yang tidak tersambung ke mana pun sudah ditandai. Bab 4
+menambahkan layer-layer lain yang menentukan perjalanan: tempat penduduk tinggal, seberapa curam medannya, dan tempat
+jalan menyeberangi sungai tanpa jembatan.

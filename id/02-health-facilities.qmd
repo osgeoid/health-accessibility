@@ -1,0 +1,435 @@
+---
+title: "Bab 2: Fasilitas kesehatan"
+glance:
+  build: "layer `hospitals` (11) dan `puskesmas` (60) di `sumba.gpkg`, setiap titik dengan field `source` yang menyebutkan dari mana letaknya diambil"
+  needs: "proyek `sumba.qgz` dari Bab 1"
+  time: "sekitar 75 menit"
+  level: "menengah; Bab 1 sudah selesai"
+translated-from: b4ccaba9e891
+---
+
+# Bab 2: Fasilitas kesehatan
+
+Waktu tempuh diukur dari satu tempat ke tempat lain. Bab 1 menghitung 60 puskesmas dan 11 rumah sakit; bab ini
+memberi masing-masing sebuah titik. Tidak ada satu sumber pun yang memuat ke-71 titik itu dengan benar, jadi bab ini
+mengambilnya dari tiga sumber, memeriksa setiap sumber terhadap yang lain, dan mencatat asal setiap titik.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- menambahkan file CSV berkoordinat sebagai layer titik, dan menemukan titik yang tidak semestinya ada di sana;
+- memindahkan satu fitur dengan **Geometry by expression**, dan mencatat bahwa Anda melakukannya;
+- memeriksa setiap titik terhadap poligon tempat titik itu seharusnya berada, dengan **Join attributes by location**;
+- membuat kunci dari sebuah nama dengan ekspresi reguler, sehingga dua ejaan dari satu nama menjadi sama;
+- mencocokkan dua daftar berdasarkan nama meskipun ejaannya berbeda, dengan `levenshtein` dan `aggregate`;
+- memberi setiap puskesmas sebuah titik dari sumber terbaik yang ada, dan menyebutkan sumber mana itu;
+- menghitung titik per kabupaten dengan **Statistics by categories**.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 1 dan buka `sumba/sumba.qgz`. Proyeknya memakai EPSG:9490, dan
+`sumba.gpkg` memuat `kabupaten`, `kecamatan`, `desa`, dan `puskesmas_kmk`.
+
+## 1. Tiga daftar, tiga jenis kesalahan
+
+| Sumber | Memuat | Tidak memuat, atau salah |
+|---|---|---|
+| daftar puskesmas Kementerian Kesehatan (KMK) | nama, kode, kecamatan, dan kelas dari ke-60 puskesmas | koordinat |
+| SIRS | koordinat dari ke-11 rumah sakit | satu titik hanyalah nilai pengganti; satu kode menyebut kabupaten lain |
+| OpenStreetMap | koordinat dan nama, dipetakan oleh relawan | ejaan lain, puskesmas yang sama dua atau tiga kali, dan banyak yang tidak ada |
+
+Aturan bab ini: **daftar Kementerian menentukan apa yang ada, dan peta menentukan letaknya.** Sebuah puskesmas
+termasuk ke-60 puskesmas karena daftar KMK menyebutnya, tidak pernah karena OpenStreetMap memiliki fitur dengan nama
+itu. Dan setiap titik mendapat field `source`, karena titik yang diambil dari nama desa lebih lemah daripada titik
+tempat seseorang memetakan bangunannya, dan Bab 11 akan menguji seberapa besar jawaban bergantung pada titik-titik
+yang lemah itu.
+
+## 2. Rumah sakit di peta
+
+1. Pilih **Layer > Add Layer > Add Delimited Text Layer…**.
+2. **File name**: `sumba/data/hospitals_sirs.csv`. **File Format**: **CSV (comma separated values)**. Centang **First
+   record has field names** dan **Detect field types**.
+3. **Geometry Definition**: **Point coordinates**; **X field** `lon`, **Y field** `lat`; **Geometry CRS**
+   **EPSG:4326 - WGS 84**.
+4. Klik **Add**, lalu **Close**.
+
+X adalah bujur, yang dihitung ke timur dan barat; Y adalah lintang, yang dihitung ke utara dan selatan. Jika
+tertukar, file ini akan memberi lintang di sekitar 120°, yang tidak ada. Klik kanan `hospitals_sirs` dan pilih
+**Zoom to Layer**.
+
+![Ke-11 rumah sakit SIRS setelah Zoom to Layer: sepuluh di Sumba, di kanan bawah, dan satu sendirian di kiri atas.](images/02-sirs.png){fig-alt="Jendela QGIS. Peta hampir kosong: di sudut kanan bawah tampak Pulau Sumba, kecil, dengan kotak-kotak hitam di atasnya; di sudut kiri atas satu kotak hitam sendirian. Panel Layers memuat hospitals_sirs, puskesmas_kmk, kabupaten, kecamatan, dan desa. Bilah status menampilkan EPSG:9490 dan skala 1:4652840."}
+
+Sepuluh rumah sakit terletak di Sumba; yang kesebelas jauh di barat laut. Pilih tool **Identify Features** dan klik
+titik itu: **RS Umum Daerah Reda Bolo**, `kode` 5317002, di 2,4185588 LS, 108,4919086 BT, sekitar 1.420 km dari
+Tambolaka (ledger L24).
+
+Ini bukan kekeliruan satu kali dari satu juru ketik. **168 dari 3.296 rumah sakit di SIRS memiliki koordinat yang
+persis sama ini** (ledger L24): sistem menaruh titik itu untuk rumah sakit yang tidak memiliki koordinat. Nilai yang
+menggantikan nilai yang hilang disebut *nilai pengganti* (placeholder), dan di tabel ia tampak seperti nilai lainnya.
+Hanya peta yang memperlihatkannya.
+
+Di mana Reda Bolo? Alamatnya di SIRS adalah "Jalan Welonda", dan tidak ada jalan, tempat, atau fitur kesehatan di
+`sumba_osm.gpkg` yang namanya mirip Welonda atau Reda Bolo (ledger L24). Yang pasti adalah kabupatennya: 5317, empat
+angka pertama kodenya, adalah Sumba Barat Daya, yang ibu kotanya Tambolaka (ledger L12). Tutorial ini menaruh rumah
+sakit itu di titik Tambolaka pada OpenStreetMap, dan menandainya. Itu sebuah tebakan, dan dicatat sebagai tebakan.
+
+## 3. OpenStreetMap di proyek
+
+Di panel **Browser**, buka `sumba/data/sumba_osm.gpkg` lalu seret layer `places` dan `health` ke panel **Layers**.
+Ganti namanya menjadi `osm_places` dan `osm_health` (klik kanan, **Rename Layer**), agar tidak tertukar dengan
+layer-layer yang dibuat bab ini darinya. Keduanya tetap memakai EPSG:4326, seperti `hospitals_sirs`.
+
+`osm_places` memuat 1.137 tempat bernama, dari kota sampai dusun; `osm_health` memuat 166 fitur kesehatan, semua
+jenis bercampur: 69 bertag rumah sakit, 83 klinik, 8 apotek, dan 6 dokter (ledger L26).
+
+## 4. Memindahkan satu rumah sakit
+
+Buka **Processing Toolbox** (kotak alat pemrosesan, Ctrl+Alt+T), lalu di **Vector geometry** klik dua kali
+**Geometry by expression**.
+
+1. **Input layer**: `hospitals_sirs`.
+2. **Output geometry type**: **Point**.
+3. **Geometry expression**: klik tombol ε dan ketik
+
+```
+if("kode" = 5317002, geometry(get_feature('osm_places', 'name', 'Tambolaka')), $geometry)
+```
+
+4. Klik **Run**, lalu **Close**.
+
+![Geometry by expression: satu rumah sakit mendapat titik Tambolaka, yang lain mempertahankan titiknya sendiri.](images/02-fix-hospital.png){fig-alt="Dialog Geometry by expression. Input layer hospitals_sirs [EPSG:4326]; Output geometry type Point; dua kotak untuk nilai z dan m tidak dicentang; Geometry expression diawali if(\"kode\" = 5317002, geometry(get_feature('osm..., terpotong oleh lebar kotaknya; Modified geometry [Create temporary layer]. Di kanan, teks bantuan alat itu."}
+
+`get_feature(layer, field, value)` mengembalikan fitur pertama `osm_places` yang `name`-nya `Tambolaka`, dan
+`geometry()` mengambil titiknya. Hanya ada satu tempat seperti itu, bertipe kota (ledger L24). Kedua layer memakai
+EPSG:4326, jadi titiknya dapat disalin apa adanya. Untuk setiap rumah sakit lain, `$geometry` mempertahankan titik
+yang sudah dimilikinya.
+
+Tool ini membuat layer sementara `Modified geometry`. Lakukan zoom ke layer itu: kini ke-11 rumah sakit terletak di
+Sumba (ledger L24).
+
+## 5. Setiap rumah sakit ada di kabupaten mana?
+
+Kode sebuah rumah sakit menyebut satu kabupaten, dan titiknya terletak di satu kabupaten. Keduanya seharusnya sama. Di
+**Vector general**, klik dua kali **Join attributes by location**:
+
+1. **Join to features in**: `Modified geometry`.
+2. **Features they (geometric predicate)**: centang **are within**, dan hanya itu.
+3. **By comparing to**: `kabupaten`.
+4. **Fields to add**: klik tombol tiga titik dan centang `kabupaten`.
+5. **Join type**: **Take attributes of the first matching feature only (one-to-one)**.
+6. **Joined field prefix**: `in_`.
+7. Klik **Run**, lalu **Close**.
+
+Layer baru `Joined layer` memuat setiap field rumah sakit ditambah satu lagi, `in_kabupaten`: kabupaten tempat
+titiknya berada. Simpan layer ini seperti Bab 1 menyimpan layer-layernya: klik kanan, **Export > Save Features As…**,
+**GeoPackage**, file `sumba/data/sumba.gpkg`, **Layer name** `hospitals`, **CRS** EPSG:9490. Ganti nama layer baru
+itu menjadi `hospitals`, lalu hapus `hospitals_sirs`, `Modified geometry`, dan `Joined layer`.
+
+Sekarang tandanya. Pilih `hospitals`, buka kalkulator field (Ctrl+I), buat field baru `source` bertipe **Text
+(string)**, dan ketik
+
+```
+if("kode" = 5317002, 'capital', 'sirs')
+```
+
+Klik **OK**. Layer kini dalam mode edit: klik **Toggle Editing** (ikon pensil) dan **Save** perubahannya.
+
+![Ke-11 rumah sakit: kabupaten menurut kodenya, kabupaten tempat titiknya berada, dan sumber titiknya.](images/02-hospitals.png){fig-alt="Tabel atribut hospitals, dengan beberapa kolom disembunyikan: kode, nama, kelas, jenis, kabupaten, in_kabupaten, dan source. Sebelas baris. Di sepuluh baris, kabupaten dan in_kabupaten sama. Di baris 10, RS Karitas Weetabula, kabupaten berisi Sumba Barat dan in_kabupaten berisi Sumba Barat Daya. Baris 11, RS Umum Daerah Reda Bolo, Sumba Barat Daya di keduanya, memiliki source capital; semua yang lain memiliki sirs."}
+
+Filter tabel dengan `"kabupaten" <> "in_kabupaten"`: satu baris (ledger L25). **RS Karitas Weetabula** memiliki kode
+5301022, milik Sumba Barat, dan titiknya terletak di Sumba Barat Daya. Mana yang benar? BPS menghitung 3 rumah sakit
+umum di Sumba Barat dan 2 di Sumba Barat Daya; daftar SIRS memberi angka yang sama hanya bila Weetabula dihitung di
+tempat titiknya berada (ledger L7). Jadi titiknya benar, dan kode hanyalah kode, bukan letak. Tutorial ini memakai
+`in_kabupaten`.
+
+Mengapa rumah sakit tidak diambil dari OpenStreetMap? Fitur bertag rumah sakit dengan nama yang diawali RS, RSUD,
+atau Rumah Sakit hanya berada dalam jarak 150 m dari 4 di antara 11 rumah sakit SIRS (ledger L25). Untuk rumah sakit,
+SIRS adalah sumber yang lebih baik, asalkan titik-titiknya diperiksa.
+
+## 6. Puskesmas di OpenStreetMap
+
+Di `osm_health`, puskesmas diberi tag klinik atau rumah sakit, seperti banyak fitur lain; namanyalah yang
+membedakannya (ledger L26). Di **Vector selection**, klik dua kali **Extract by expression**. **Input layer**:
+`osm_health`; **Expression**:
+
+```
+regexp_match(lower("name"), '^(puskesmas|puskemas|pkm)\\b')
+AND NOT regexp_match(lower("name"), 'pembantu')
+```
+
+`regexp_match` menanyakan apakah sebuah teks cocok dengan *ekspresi reguler* (regular expression), yaitu pola untuk
+teks. `^` berarti "di awal", `(puskesmas|puskemas|pkm)` salah satu dari tiga kata (yang kedua salah ketik yang
+ditemukan di Sumba, yang ketiga singkatan yang lazim), dan `\b` akhir sebuah kata, sehingga "Puskesmasku" tidak
+terhitung. Di dalam ekspresi, ini ditulis `\\b`: dalam teks QGIS, dua garis miring terbalik mewakili satu
+(ledger L29). Baris kedua melewatkan *puskesmas pembantu*. Jalankan: `Matching features` memuat 26 fitur (ledger L26).
+
+Lakukan join (penggabungan) fitur-fitur ini dengan kecamatan, seperti di bagian 5: **Join attributes by location**,
+`Matching features` **are within** `kecamatan`, **Fields to add** `kecamatan` dan `kabupaten`, one-to-one, kali ini
+**tanpa prefiks**. Simpan hasilnya ke `sumba.gpkg` sebagai `puskesmas_osm`, dalam EPSG:9490, ganti namanya, lalu
+hapus layer-layer sementara.
+
+Sebuah nama bisa dieja dengan banyak cara: "Bondo Kodi", "Bondokodi", "PKM Bondokodi". **Kunci** (key) adalah bentuk
+nama yang sudah tidak memuat perbedaan-perbedaan itu. Pada `puskesmas_osm`, buat field baru `key`, **Text (string)**:
+
+```
+regexp_replace(regexp_replace(lower("name"), '^(puskesmas|puskemas|pkm)', ''), '[^a-z]', '')
+```
+
+`regexp_replace` bagian dalam menghapus kata untuk puskesmas di awal nama; yang bagian luar menghapus semua yang
+bukan huruf a sampai z, termasuk spasi dan titik. "Puskesmas Bondo Kodi" menjadi `bondokodi`. Simpan hasil edit, buka
+tabel atribut, lalu klik judul kolom `key` untuk mengurutkan berdasarkan kolom itu.
+
+![Ke-26 puskesmas OpenStreetMap, diurutkan menurut key: dua tanpa nama, dan beberapa key muncul dua atau tiga kali.](images/02-osm-puskesmas.png){fig-alt="Tabel atribut puskesmas_osm, dengan beberapa kolom disembunyikan: osm_type, osm_id, name, kecamatan, kabupaten, dan key, diurutkan menurut key. Dua baris pertama hanya bernama Puskesmas, dengan key kosong, di HAHARU dan UMBU RATU NGGAY BARAT. Lalu Puskesmas Baing; Puskesmas Bondokodi dan Puskesmas Bondo Kodi, keduanya dengan key bondokodi di KODI; Puskesmas Gaura; tiga baris Puskesmas Kabata Mapambuhang, semuanya way, di KAMBATA MAPAMBUHANG; Puskesmas Kabukarudi; Puskesmas Kambata Mapambuhang, sebuah node; dan lebih ke bawah sampai Puskesmas Tanarara di MATAWAI LA PAWU dan Puskesmas Tana Rara di LOLI, keduanya dengan key tanarara."}
+
+26 fitur bukan berarti 26 puskesmas (ledger L26):
+
+- **Puskesmas yang sama dua kali atau lebih.** `bondokodi`: dua titik yang berjarak 49 m. `kabatamapambuhang`: tiga
+  fitur dalam jarak 64 m satu sama lain, dan yang keempat dieja `kambatamapambuhang`. Di Matawai La Pawu, `tanarara`
+  dua kali, berjarak 4 m. `osm_type` bernilai `way` atau `relation` berarti fitur itu dipetakan sebagai garis
+  kelilingnya; file ini menyimpannya sebagai titik (ledger L8).
+- **Satu nama, dua puskesmas.** `tanarara` di Loli, Sumba Barat, berjarak 105 km dari yang di Matawai La Pawu, Sumba
+  Timur. Daftar KMK juga memuat TANARARA di masing-masing kabupaten itu.
+- **Tanpa nama.** Dua fitur hanya bernama "Puskesmas", di Haharu dan di Umbu Ratu Nggay Barat.
+
+Jadi nama saja tidak cukup untuk mencocokkan: kabupatennya juga harus sesuai.
+
+Bagian-bagian berikutnya memerlukan satu layer lagi: tempat-tempat. Lakukan join `osm_places` dengan kecamatan dengan
+cara yang sama (**are within** `kecamatan`, field `kecamatan`, tanpa prefiks), simpan ke `sumba.gpkg` sebagai
+`places`, ganti namanya, dan beri field `key`, **Text (string)**: `regexp_replace(lower("name"), '[^a-z]', '')`. Satu
+dari 1.137 tempat berada di luar semua kecamatan dan tidak mendapat kecamatan (ledger L26).
+
+## 7. Mencocokkan nama yang ejaannya berbeda
+
+Pilih `puskesmas_kmk` dan beri kunci dengan cara yang sama, yaitu field baru `key`, **Text (string)**:
+
+```
+regexp_replace(lower("nama"), '[^a-z]', '')
+```
+
+Sekarang bandingkan kunci-kuncinya. Sebagian pasangan sama: `bondokodi` dan `bondokodi`. Yang lain tidak sama,
+padahal jelas satu puskesmas (ledger L27):
+
+| Daftar KMK | OpenStreetMap | Kunci | Jarak |
+|---|---|---|---|
+| WALANDIMU | PKM Walla Ndimu | `walandimu`, `wallandimu` | 1 |
+| LAHIHURUK | Puskemas Laihuruk | `lahihuruk`, `laihuruk` | 1 |
+| PADEDEWATU | Puskesmas Padediwatu | `padedewatu`, `padediwatu` | 1 |
+| PUU WERI | Puskesmas Puweri | `puuweri`, `puweri` | 1 |
+| LINDIWACU | Puskesmas Lendiwacu | `lindiwacu`, `lendiwacu` | 1 |
+
+**Jarak** di sini adalah jarak Levenshtein: jumlah terkecil huruf yang harus ditambahkan, dihapus, atau diubah untuk
+mengubah satu kunci menjadi kunci lainnya. QGIS menyediakannya sebagai fungsi `levenshtein`, di antara fungsi-fungsi
+**Fuzzy Matching**. Bab ini menganggap dua kunci mirip bila jaraknya paling banyak 2.
+
+Kalkulator field dapat melihat ke layer lain dengan `aggregate`. Pada `puskesmas_kmk`, buat field baru `osm_match`
+bertipe **Integer (64 bit)**, dengan:
+
+```
+coalesce(array_first(aggregate('puskesmas_osm', 'array_agg', "osm_id",
+  filter:= "kabupaten" = attribute(@parent, 'kabupaten')
+           AND levenshtein("key", attribute(@parent, 'key')) <= 2,
+  order_by:= levenshtein("key", attribute(@parent, 'key')))),
+if(aggregate(@layer, 'count', "kode",
+      filter:= "kecamatan" = attribute(@parent, 'kecamatan')) = 1,
+   array_first(aggregate('puskesmas_osm', 'array_agg', "osm_id",
+      filter:= "kecamatan" = upper(attribute(@parent, 'kecamatan')))),
+   NULL))
+```
+
+Bacalah dalam dua bagian.
+
+- **Berdasarkan nama.** `aggregate('puskesmas_osm', 'array_agg', "osm_id", filter:= …)` mengumpulkan `osm_id` setiap
+  puskesmas OSM yang lolos filter. Di dalam filter, `"key"` dan `"kabupaten"` adalah field `puskesmas_osm`, dan
+  `@parent` adalah fitur `puskesmas_kmk` yang sedang dihitung: `attribute(@parent, 'key')` adalah kuncinya. Jadi
+  filter mempertahankan puskesmas OSM di kabupaten yang sama yang kuncinya berjarak paling banyak 2 dari kunci ini.
+  `order_by` menaruh yang paling dekat di depan, dan `array_first` mengambilnya.
+- **Berdasarkan kecamatan.** Jika tidak ada nama yang cocok, `coalesce` mencoba bagian kedua: bila daftar KMK hanya
+  memuat satu puskesmas di kecamatan ini, dan OpenStreetMap memiliki satu puskesmas di sana, keduanya dianggap sama,
+  apa pun namanya. Nama kecamatan di daftar KMK ditulis dengan huruf besar dan kecil, sedangkan nama di data batas
+  wilayah dengan huruf besar semua: karena itulah ada `upper`.
+
+Tipenya **Integer (64 bit)** karena id OSM lebih besar daripada bilangan bulat 32-bit terbesar, 2.147.483.647: id
+Walla Ndimu adalah 13.511.703.586.
+
+![Kalkulator field pada puskesmas_kmk: untuk WALANDIMU, ekspresi menemukan fitur OSM 13511703586, PKM Walla Ndimu.](images/02-match.png){fig-alt="Field Calculator pada puskesmas_kmk. Create a new field dicentang, Create virtual field tidak; Output field name osm_match; Output field type Integer (64 bit). Kotak ekspresi memuat ekspresi osm_match, diawali coalesce(array_first(aggregate('puskesmas_osm', 'array_agg', \"osm_id\", dan diakhiri NULL)). Di bawahnya, Feature: WALANDIMU, Preview: 13511703586. Di bagian bawah, catatan bahwa layer tidak dalam mode edit dan bahwa mengklik OK akan mengaktifkannya."}
+
+Klik **OK**. 20 puskesmas mendapat `osm_match`: 18 berdasarkan nama dan 2 berdasarkan kecamatan (ledger L27). Dua yang
+berdasarkan kecamatan adalah NGGOA, yang dicocokkan dengan "Puskesmas Nggaha Ori Angu", yang dinamai menurut
+kecamatannya, dan RAMBANGARU, yang dicocokkan dengan "Puskesmas" tanpa nama di Haharu. Tidak ada fitur OSM yang
+diambil dua kali, dan duplikat dari bagian 6 tersisa, sebagaimana mestinya.
+
+## 8. Tempat OpenStreetMap tidak memiliki puskesmas
+
+40 puskesmas masih belum memiliki titik. Pilihan terbaik berikutnya adalah tempat dengan nama yang tepat. Banyak
+puskesmas dinamai menurut desanya, dan kebanyakan alamat menyebut sebuah desa: "Ds. Kombapari, Kec. Katala Hamu
+Lingu". Pada `puskesmas_kmk`, buat field `target`, **Text (string)**:
+
+```
+regexp_replace(lower(coalesce(
+  nullif(regexp_substr("alamat", '(?:Ds\\.?|Kel\\.|Desa)\\s*([A-Za-z ]+?)\\s*(?:,|Kec\\.|$)'), ''),
+  "nama")), '[^a-z]', '')
+```
+
+`regexp_substr` mengembalikan bagian alamat yang ada di dalam tanda kurung biasa: kata-kata setelah "Ds.", "Kel.",
+atau "Desa", sampai koma, "Kec.", atau akhir teks. Bila alamat tidak menyebut desa, fungsi ini mengembalikan teks
+kosong, bukan NULL; `nullif` mengubahnya menjadi NULL, lalu `coalesce` mengambil nama puskesmas sebagai gantinya
+(ledger L29). 40 dari 60 alamat menyebut sebuah desa (ledger L27).
+
+Dua field lagi mencoba target itu, masing-masing hanya bila field sebelumnya tidak menemukan apa pun:
+
+`place_match`, **Integer (64 bit)**: tempat di OpenStreetMap dalam kecamatan yang sama yang kuncinya mirip dengan
+target atau dengan kunci puskesmas.
+
+```
+if("osm_match" IS NULL,
+   array_first(aggregate('places', 'array_agg', "osm_id",
+     filter:= "kecamatan" = upper(attribute(@parent, 'kecamatan'))
+              AND (levenshtein("key", attribute(@parent, 'target')) <= 2
+                   OR levenshtein("key", attribute(@parent, 'key')) <= 2))),
+   NULL)
+```
+
+`desa_match`, **Text (string)**: desa di kecamatan yang sama yang namanya mirip dengan target; field ini menyimpan
+kode Kemendagri desa itu.
+
+```
+if("osm_match" IS NULL AND "place_match" IS NULL,
+   array_first(aggregate('desa', 'array_agg', "desa_kemendagri",
+     filter:= "kecamatan" = upper(attribute(@parent, 'kecamatan'))
+              AND levenshtein(regexp_replace(lower("desa"), '[^a-z]', ''),
+                              attribute(@parent, 'target')) <= 2)),
+   NULL)
+```
+
+Terakhir, field yang dibaca oleh seluruh bagian tutorial berikutnya, `source`, **Text (string)**:
+
+```
+CASE
+  WHEN "osm_match" IS NOT NULL THEN 'osm'
+  WHEN "place_match" IS NOT NULL THEN 'place'
+  WHEN "desa_match" IS NOT NULL THEN 'desa'
+  ELSE 'kecamatan'
+END
+```
+
+Simpan hasil edit, lalu buka tabel atribut.
+
+![Setiap puskesmas dalam daftar KMK dengan kuncinya, targetnya, dan apa yang ditemukan untuknya.](images/02-sources.png){fig-alt="Tabel atribut puskesmas_kmk, dengan beberapa kolom disembunyikan: nama, kecamatan, kabupaten, key, target, osm_match, place_match, desa_match, dan source. Baris-baris pertama adalah puskesmas Sumba Timur. LEWA memiliki osm_match 217554764 dan source osm; LEWA TIDAHU memiliki NULL di ketiga field match dan source kecamatan; KOMBAPARI memiliki place_match 4848124662 dan source place; KAWANGU memiliki desa_match 53.11.07.1001 dan source desa."}
+
+| `source` | Puskesmas | Titiknya adalah |
+|---|---|---|
+| `osm` | 20 | puskesmas sebagaimana dipetakan di OpenStreetMap |
+| `place` | 19 | titik sebuah permukiman (village atau hamlet) yang bernama sama dengan desanya, atau dengan nama puskesmas itu sendiri |
+| `desa` | 10 | sebuah titik di dalam desa yang bernama itu |
+| `kecamatan` | 11 | sebuah titik di dalam kecamatannya |
+
+Inilah angka-angka ledger L27. Keempat jenis itu tidak sama baiknya. Titik `osm` adalah bangunannya, atau dekat
+dengannya. Titik `place` adalah tengah permukiman sebagaimana dipetakan seseorang. Titik `desa` berada di suatu tempat
+di dalam desa, dan titik `kecamatan` hanya di suatu tempat di dalam kecamatan. Untuk 11 puskesmas, alamatnya tidak
+menyebut desa yang dikenal data batas wilayah, dan tidak ada tempat di OpenStreetMap yang memuat namanya: LEWA TIDAHU,
+MAHU, NGADU NGALA, KANATANG, WEEKAROU, LAWONDA, PAHAR, MANANGA, WATU KAWULA, TENGGABA, dan PALLA. Kunjungan ke
+lapangan, telepon ke Dinas Kesehatan, atau versi OpenStreetMap yang lebih baru akan menaikkan peringkat sumbernya di tabel ini;
+tutorial ini menyatakan terus terang bahwa hal itu belum dilakukan.
+
+## 9. Titik dari tabel
+
+Setiap puskesmas kini tahu dari mana titiknya akan diambil. **Geometry by expression** membuat titik-titik itu.
+**Input layer**: `puskesmas_kmk`; **Output geometry type**: **Point**; **Geometry expression**:
+
+```
+CASE
+  WHEN "source" = 'osm' THEN geometry(get_feature('puskesmas_osm', 'osm_id', "osm_match"))
+  WHEN "source" = 'place' THEN geometry(get_feature('places', 'osm_id', "place_match"))
+  WHEN "source" = 'desa' THEN point_on_surface(geometry(get_feature('desa', 'desa_kemendagri', "desa_match")))
+  ELSE point_on_surface(geometry(get_feature('kecamatan', 'kecamatan', upper("kecamatan"))))
+END
+```
+
+`point_on_surface` memberi titik yang pasti berada di dalam poligon; sentroid desa yang bentuknya melengkung bisa
+jatuh di luar desa itu. Fitur OpenStreetMap yang dipetakan sebagai garis keliling sudah menjadi titik:
+`sumba_osm.gpkg` menyimpan setiap fitur kesehatan dan tempat sebagai titik (ledger L8).
+
+Tabel itu tidak memiliki geometri, jadi tidak memiliki sistem koordinat, begitu pula `Modified geometry`
+(ledger L28). Koordinatnya dalam EPSG:9490, karena setiap layer yang dibaca ekspresi itu ada di `sumba.gpkg`. Nyatakan hal
+itu: di **Vector general**, jalankan **Assign projection** pada `Modified geometry` dengan **Assigned CRS** EPSG:9490.
+Lalu lakukan join hasilnya dengan kecamatan (**Join attributes by location**, **are within** `kecamatan`, field
+`kecamatan` dan `kabupaten`, one-to-one, prefiks `in_`), dan simpan ke `sumba.gpkg` sebagai `puskesmas`, dalam
+EPSG:9490.
+
+Saat menyimpan, hilangkan centang `limit_min` di **Select fields to export**. Di `puskesmas_kmk` field itu adalah
+virtual field; tool pemrosesan menyalinnya sebagai angka biasa, yang tidak lagi mengikuti variabel proyek. Ganti
+nama layer baru itu menjadi `puskesmas`, hapus layer-layer sementara, lalu beri `puskesmas` lagi virtual field
+`limit_min` dari Bab 1, dengan ekspresi yang sama.
+
+Untuk melihat sumbernya, buka properti layer `puskesmas`, halaman **Symbology**, pilih **Categorized**, **Value**
+`source`, klik **Classify**, dan beri setiap kelas warnanya sendiri. Lakukan hal yang sama untuk `hospitals` dengan
+satu kotak hitam.
+
+![Ke-60 puskesmas, diwarnai menurut sumber titiknya, dan ke-11 rumah sakit sebagai kotak hitam.](images/02-map.png){fig-alt="Jendela QGIS dengan Sumba memenuhi peta, terbagi menjadi kecamatan dengan garis tipis dan kabupaten dengan garis yang lebih gelap. Sekitar enam puluh titik bulat: hijau untuk osm, biru untuk place, oranye untuk desa, dan merah untuk kecamatan, tersebar di seluruh pulau. Kotak hitam untuk rumah sakit: dua di barat laut, dua bertumpuk di Waikabubak, satu di selatannya, satu di tengah, empat berdekatan di Waingapu di pantai utara bagian timur, dan satu di tenggara. Panel Layers memuat hospitals, osm_health, places, puskesmas_osm, osm_places, puskesmas dengan empat kelasnya osm, place, desa, dan kecamatan, puskesmas_kmk, kabupaten, kecamatan, dan desa."}
+
+## 10. Pemeriksaan: jumlah per kabupaten, dan titik di kecamatannya
+
+Dua pemeriksaan, keduanya terhadap daftar Kementerian sendiri.
+
+**Jumlah.** Di **Vector analysis**, jalankan **Statistics by categories**: **Input layer** `puskesmas`, **Field(s)
+with categories** `in_kabupaten`, dan tanpa **Field to calculate statistics on**. Buka tabel yang dihasilkannya:
+
+![Statistics by categories: titik puskesmas per kabupaten.](images/02-stats.png){fig-alt="Tabel atribut kecil, Statistics by category, dengan kolom in_kabupaten dan count serta empat baris: Sumba Barat 10, Sumba Barat Daya 16, Sumba Tengah 10, Sumba Timur 24."}
+
+| Kabupaten | Titik | Daftar KMK | BPS |
+|---|---|---|---|
+| Sumba Barat | 10 | 10 | 10 |
+| Sumba Barat Daya | 16 | 16 | 16 |
+| Sumba Tengah | 10 | 10 | 10 |
+| Sumba Timur | 24 | 24 | 24 |
+
+Dihitung menurut letak titiknya, setiap kabupaten memiliki puskesmas sebanyak yang disebut daftar KMK dan BPS
+(ledger L7, L28). Untuk rumah sakit, tool yang sama pada `hospitals` memberi 3, 2, 1, dan 5: rumah sakit umum menurut BPS,
+yaitu 3, 2, 1, dan 4, ditambah satu rumah sakit khusus di Sumba Timur, RSIA (ledger L7, L25).
+
+**Kecamatan.** Filter tabel atribut `puskesmas` dengan
+
+```
+upper("kecamatan") <> "in_kecamatan"
+```
+
+![Dua puskesmas yang titiknya berada di luar kecamatan yang disebut daftar untuknya.](images/02-check.png){fig-alt="Tabel atribut puskesmas yang difilter menjadi dua baris, dengan beberapa kolom disembunyikan: nama, kecamatan, kabupaten, osm_match, source, in_kecamatan, dan in_kabupaten. PUU WERI, Kota Waikabubak, Sumba Barat, osm, in_kecamatan LOLI. MARADESA, Umbu Ratu Nggay, Sumba Tengah, osm, in_kecamatan UMBU RATU NGGAY TENGAH."}
+
+Dua baris, keduanya titik dari OpenStreetMap (ledger L28):
+
+- **PUU WERI** termasuk Kota Waikabubak menurut daftar; titik OSM-nya terletak di Loli, 76 m di luar batas. Selisihnya
+  kecil, dan titiknya dipertahankan.
+- **MARADESA** termasuk Umbu Ratu Nggay menurut daftar; titik OSM-nya terletak di Umbu Ratu Nggay Tengah, 6,2 km di
+  luar batas. Daftar itu sama sekali tidak menyebut puskesmas di Umbu Ratu Nggay Tengah, dan juga tidak di Kota
+  Tambolaka maupun Wewewa Tengah (ledger L28): di sini kecamatan menurut daftar dan kecamatan menurut batas wilayah
+  BIG tidak sesuai. Titiknya dipertahankan, dan ditandai dalam teks ini.
+
+Pemeriksaan yang tidak menemukan apa pun hanya membuktikan sedikit; pemeriksaan ini menemukan dua titik, dan
+masing-masing ada alasannya. Simpan proyek.
+
+## Checkpoint
+
+Anda siap untuk Bab 3 bila semua hal ini benar:
+
+1. `sumba.gpkg` memuat `hospitals` (11), `puskesmas` (60), `puskesmas_osm` (26), dan `places` (1.137), semuanya dalam
+   EPSG:9490, selain layer-layer dari Bab 1.
+2. `hospitals` memiliki field `in_kabupaten` dan `source`; satu rumah sakit, Reda Bolo, memiliki `source` `capital`.
+3. `puskesmas` memiliki field `source`: `osm` 20, `place` 19, `desa` 10, `kecamatan` 11.
+4. **Statistics by categories** pada `puskesmas` memberi 10, 16, 10, dan 24, sama dengan daftar KMK.
+5. `puskesmas` memiliki virtual field `limit_min`: 120 untuk 40 puskesmas dan 60 untuk 20 puskesmas.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Setelah **Zoom to Layer**, rumah sakit sama sekali tidak dekat Sumba | X dan Y tertukar | **X field** `lon`, **Y field** `lat` |
+| `get_feature` mengembalikan NULL, dan Reda Bolo tidak memiliki geometri | layer tidak bernama `osm_places`, atau namanya berbeda | ganti nama layer; argumen pertama adalah nama layer seperti di panel **Layers** |
+| **Extract by expression** menyisakan 0 fitur | salah ketik dalam pola, sering kali kurung atau tanda kutip yang hilang | salin ekspresi dari halaman ini |
+| `osm_match` tetap NULL di semua baris | `puskesmas_osm` tidak memiliki field `key`, atau hasil editnya belum disimpan | simpan hasil edit `puskesmas_osm`, lalu hitung lagi |
+| Kalkulator field menyatakan nilainya terlalu besar | `osm_match` dibuat sebagai **Integer (32 bit)** | hapus field itu dan buat lagi sebagai **Integer (64 bit)** |
+| `target` kosong untuk puskesmas yang alamatnya tidak menyebut desa | `nullif(…, '')` terlewat | tambahkan: teks kosong bukan NULL, sehingga `coalesce` mempertahankannya |
+| **Save Features As** tidak menampilkan CRS untuk titik puskesmas | **Assign projection** terlewat | jalankan pada `Modified geometry` dengan EPSG:9490 |
+| **Statistics by categories** menampilkan baris NULL | ada titik di luar semua kecamatan | periksa `source` titik itu; titik `desa` atau `kecamatan` seharusnya tidak berada di luar |
+
+## Selanjutnya
+
+Setiap fasilitas kini memiliki titik dan sumber. Bab 3 mengubah 9.928 km jalan OpenStreetMap menjadi jaringan yang
+dapat dilalui perjalanan dari titik-titik itu: kelas jalan, persimpangan, celah, dan potongan-potongan yang tidak
+tersambung ke mana pun.

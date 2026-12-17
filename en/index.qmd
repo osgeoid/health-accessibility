@@ -1,26 +1,144 @@
 ---
-title: "Tutorial template"
-description: "A starting point for an OSGeo Indonesia tutorial: a bilingual website of executed notebooks."
+title: "QGIS Intermediate: Health Accessibility"
+description: "Travel time to a puskesmas or hospital for every village of Sumba, in the dry and the rainy season, where one more puskesmas would help most and which loss would hurt most: an intermediate QGIS course on one real question."
 toc: false
 ---
 
-# Tutorial template
+# QGIS Intermediate: Health Accessibility
 
-This is the starting point for a tutorial by OSGeo Indonesia. It is a website of chapters, each a Jupyter
-notebook shown with its outputs or a plain page, in English, in Bahasa Indonesia or in both. Replace this
-page with an introduction to your own tutorial: what it teaches, who it is for, and what readers need
-before they start.
+::: {.lead}
+Access to Health Care on Sumba: travel time to care for every village of one island, answered end to end in QGIS
+:::
+
+![Sumba as the tutorial starts it: the 825,476 people of the WorldPop 2025 grid in 100 m cells, from orange for a few people to dark red for the most crowded cells; the roads of OpenStreetMap, dark for trunk to tertiary and grey for the smaller ones; the rivers in blue; and the 11 hospitals of SIRS as red crosses, placed as in Chapter 2 (ledger L128).](../assets/hero/hero.webp){.hero fig-alt="The island of Sumba, north up, on a pale grey sea, its long side running from the north-west down to the south-east. Its west is covered with orange and red specks of people along a dense net of roads; the east is mostly pale, crossed by fewer, longer dark roads and many thin blue rivers. Small red crosses mark the hospitals: a cluster at Waingapu on the north coast, others in the west, and one near the south coast in the east."}
+
+Every chapter answers a part of one question: **who on Sumba lives too far from a puskesmas or a hospital, in the
+dry season and in the rainy season, and where would one more puskesmas help most?** The question is about coverage:
+how long the trip to care takes from every place where people live, and how many people are beyond the limit that
+the Ministry of Health sets, 60 minutes to a puskesmas, 120 in remote areas.
+
+The answer is built from open data: the puskesmas of the Ministry's list, the hospitals of SIRS, the roads and rivers
+of OpenStreetMap, the people of WorldPop, the terrain of the Copernicus DEM and the land cover of ESA WorldCover.
+Travel time is measured on roads, on foot across the land, and both together; then in the rainy season, when rivers
+without a bridge cannot be crossed. In the rainy season, 15,376 people of the island live more than 2 hours from a
+hospital; in one kecamatan, Pinu Pahar, that is two in three of its people (ledger L92, L93).
+
+At the end you have **a package for those who decide**: a map of the island that shows where both the puskesmas and
+the hospital are out of reach, an atlas with a page and a chart for each of the 45 kecamatan, and one folder with the
+data, the models and the project, which anyone can open and run again.
+
+**Who it is for.** Anyone who knows the basics of QGIS and wants to answer a real question with it: staff of
+district health offices (Dinas Kesehatan) and planning offices (Bappeda), students of geography, public health and
+planning, analysts. New to QGIS? Start with
+[QGIS Basics: Mapping a Kabupaten](https://osgeo.id/basic-atlas/).
+
+## What makes it different
+
+- **One question, one product.** No separate toy exercises: the road network of Chapter 3 is the one the people of
+  Chapter 10 travel on, and the model of Chapter 13 runs again from the package of Chapter 16.
+- **Roads and feet together.** Travel time is a cost surface: by car where there is a road, on foot where there is
+  none, slowed by slope and land cover, and stopped by rivers in the rainy season.
+- **People, not points.** The count is of people on a 100 m grid, not of whole villages at one point each: counted
+  at the 470 desa points, the people beyond 2 hours of a hospital in the rainy season would be 38,703 instead of
+  15,376 (ledger L95).
+- **Every chapter ends with a check.** A number you should get, and what it means if you do not. Chapter 12 checks
+  the whole method against an independent, published map of travel time to health care.
+- **Every number has a source.** Every number in the text is measured by a script that runs in QGIS 4.4.0 or cited
+  to a primary source, on the [sources page](sources.qmd); every picture is taken by a script in a fresh QGIS
+  profile.
+- **No plugins.** Only what QGIS installs, including its GRASS tools.
+
+## What this tutorial is, and is not
+
+- **A course, not a health service plan.** The maps are made from open data to teach a method. They are not an
+  official assessment of health services on Sumba: OpenStreetMap misses roads and has some that are not there, and
+  the rainy season and the losses of Part V are scenarios.
+- **One version of QGIS.** The steps and pictures were made with QGIS 4.4.0 on Windows 11. Menus in other versions
+  can differ.
+
+## Software
+
+| Software | What it does here |
+|---|---|
+| QGIS 4.4 | everything you see and click: layers, the field calculator, Processing, the Model Designer, print layouts and atlases |
+| GRASS | comes with QGIS as a Processing provider: the road network (`v.net`) and the cost surfaces (`r.cost`, `r.grow`) |
+| GDAL | reads and writes the GeoPackage and GeoTIFF files, and reprojects the rasters; QGIS installs it |
+| Python | comes with QGIS; Chapter 8 runs one short script, with all of its code given, to check `r.cost` by hand |
+
+## The workflow
+
+Each box is a result. Each arrow carries the chapters that take the step.
+
+```{mermaid}
+%%{init: {"theme": "neutral"}}%%
+flowchart TB
+  A["The data<br/>puskesmas, hospitals, roads, people, terrain, rivers"] -->|Ch 1 to 4| B["One project, one CRS<br/>checked against BPS and the Ministry's list"]
+  B -->|Ch 5 to 9| C["Travel time<br/>on roads, on foot, both, dry and rainy"]
+  C -->|Ch 10 to 12| D["Who is out of reach<br/>people beyond the limit, how sure, checked independently"]
+  D -->|Ch 13 and 14| E["Where to add one<br/>a model run for every pustu"]
+  D -->|Ch 15| F["When one is lost<br/>a puskesmas or a bridge taken away"]
+  E -->|Ch 16| G["Maps and reports<br/>a bivariate map, an atlas, a package"]
+  F -->|Ch 16| G
+```
 
 ## Chapters
 
 {{< include _chapters.md >}}
 
-A chapter written in one language only still appears in the other language's list, on a short page that
-links to the version that exists.
+All sixteen chapters are ready. Each opens with "At a glance": what it builds, what it needs from the chapters
+before it, and how long it takes, from 45 minutes to 2.5 hours; about 21 hours in all. Each part answers one
+question: what data there is, how long the trip takes, who is beyond the limit, where to add a puskesmas, what a loss
+does, and how to tell it.
 
 ## Before you start
 
-- **Software:** the environment in [`environment.yml`](https://github.com/osgeoid/tutorial-template/blob/main/environment.yml).
-- **Data:** the first chapter uses a small file in `sample-data/`, included in the repository.
-- **The notebooks:** each chapter is shown with the outputs of the author's run. The "View source" link at the
-  foot of each page opens it on GitHub, where you can download it and run it yourself.
+- **Software:** [QGIS](https://qgis.org/) 4.4, free and open source; its GRASS tools come with it. If you are new to
+  QGIS, Chapters 1 and 2 of [QGIS Basics: Mapping a Kabupaten](https://osgeo.id/basic-atlas/) show how to install it
+  and find your way in the window.
+- **Tested on:** Windows 11 with QGIS 4.4.0. The chapters have not been run on macOS or Linux yet.
+- **Data:** everything is in `sample-data/` of the repository, so you can follow without an account or a large
+  download.
+- **Order:** follow the chapters in order. Each starts from the project `sumba.qgz` as the chapter before it saved
+  it, and later chapters use layers and rasters made earlier.
+- **Time:** some steps keep QGIS busy for a while: Chapters 13 to 15 run a model dozens of times.
+
+## Where the numbers come from
+
+Every number and fact in the chapters comes from a row of the [sources page](sources.qmd), which says how it was
+measured, with which script, or where and when it was read.
+
+## Data credits
+
+- **Boundaries:** Badan Informasi Geospasial (BIG), administrative boundaries, release 2026-06-01, simplified. For
+  non-commercial use only; not a legal reference.
+- **Roads, rivers and places:** © OpenStreetMap contributors, as on 16 December 2026; Open Database License 1.0.
+- **Puskesmas:** Kementerian Kesehatan, Keputusan Menteri Kesehatan HK.01.07/MENKES/1690/2024. **Hospitals:** SIRS,
+  Kementerian Kesehatan. **Statistics:** BPS Provinsi Nusa Tenggara Timur.
+- **Population:** WorldPop, Indonesia 2025, R2025A, CC BY 4.0; and GHS-POP R2023A, © European Union, 2023.
+- **Terrain:** Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided
+  under COPERNICUS by the European Union and ESA.
+- **Land cover:** ESA WorldCover 2021 v200, CC BY 4.0.
+- **Travel time for the check of Chapter 12:** Weiss et al. (2020), Malaria Atlas Project, CC BY 4.0.
+
+The sources, dates and terms of each file are on the [sources page](sources.qmd) and in
+[LICENSE-CONTENT.md](https://github.com/osgeoid/health-accessibility/blob/main/LICENSE-CONTENT.md).
+
+## Bahasa Indonesia
+
+The tutorial is written in English first. The [Indonesian edition](../id/index.qmd) is translated from it, chapter by
+chapter, and is being reviewed. Names of QGIS menus, tools and buttons stay in English, as
+QGIS 4.4 shows them.
+
+## Repository
+
+Source, issues and history: [github.com/osgeoid/health-accessibility](https://github.com/osgeoid/health-accessibility).
+Corrections and translations are welcome: see
+[how to contribute](https://github.com/osgeoid/health-accessibility/blob/main/CONTRIBUTING.md).
+Maintainer: Benny Istanto. Part of the tutorials of [OSGeo Indonesia](https://osgeo.id/).
+
+## Licence and citation
+
+Code under the [Mozilla Public License 2.0](https://github.com/osgeoid/health-accessibility/blob/main/LICENSE),
+text and figures under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The data keep their own terms,
+listed above and on the [sources page](sources.qmd). To cite the tutorial, use the
+[citation file](https://github.com/osgeoid/health-accessibility/blob/main/CITATION.cff) of the repository.

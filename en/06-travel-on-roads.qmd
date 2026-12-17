@@ -1,0 +1,271 @@
+---
+title: "Chapter 6: Travel on roads"
+glance:
+  build: "a `speed` field on `roads`, the layer `routes_kananggar` in `sumba.gpkg`, and the area Puskesmas Kananggar reaches within 30, 60 and 120 minutes"
+  needs: "the project `sumba.qgz` of Chapter 5"
+  time: "about 45 minutes"
+  level: "intermediate; Chapters 1 to 5 done"
+---
+
+# Chapter 6: Travel on roads
+
+Chapter 5 measured straight lines. People travel on roads, and a road has a speed. This chapter gives each road
+class of Chapter 3 a speed, finds the fastest route from one desa to its puskesmas, measures the time from that
+puskesmas to every desa on the island, and draws the roads it reaches within 30, 60 and 120 minutes. All of it uses
+the **Network analysis** tools of QGIS on one facility; Chapter 7 does every desa and every facility at once.
+
+The facility is Puskesmas Kananggar, in Kecamatan Paberiwai, Sumba Timur. The KMK list classes it sangat terpencil,
+so its limit under Permenkes 19/2024 is 120 minutes from the farthest desa (ledger L17). Its point comes from
+OpenStreetMap and lies 16 m from a road (ledger L57), so the network starts where the puskesmas is.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- give each road class a speed with a `CASE` expression in the Field Calculator;
+- find the shortest and the fastest route between two points with **Shortest path (point to point)**, and read its
+  cost in metres or in hours;
+- measure the time from one facility to every desa with **Shortest path (point to layer)**, and find the desa it
+  cannot reach;
+- draw service areas for several times in one go with **Run as Batch Process**;
+- check a route's time by adding up length / speed, road piece by road piece.
+
+**Before running** this chapter, finish Chapter 5 and open `sumba/sumba.qgz`. You need `roads` from Chapter 3,
+`puskesmas` from Chapter 2 and `desa_points` from Chapter 5.
+
+## 1. A speed for each road class
+
+A network tool can find the fastest route only if every road has a speed. OpenStreetMap seldom says how fast a road
+is, so the speed comes from its class. Weiss et al. (2020) made a global map of travel time to health care, and
+their Supplementary Table 1 gives a speed for each OpenStreetMap road class in each country (ledger L55).
+The rows for Indonesia, next to the length of each class in `roads`:
+
+| `highway` | km in `roads` | Speed, km/h |
+|---|---|---|
+| `residential` | 2,819.6 | 24.14 |
+| `unclassified` | 2,614.1 | 40 |
+| `tertiary` | 1,141.5 | 40 |
+| `track` | 1,136.2 | 9.66 |
+| `secondary` | 758.6 | 50 |
+| `service` | 709.2 | 20 |
+| `trunk` | 313.1 | 70 |
+| `primary` | 153.0 | 60 |
+| `primary_link` | 0.0 | 72 |
+| every other class | 10.7 | 40 ("other") |
+
+The table also lists `motorway`, `motorway_link` and `road`, which Sumba does not have. It does not say which tags
+"other" covers; this tutorial gives its speed to the four classes of `roads` that the table does not name:
+`living_street`, `trunk_link`, `secondary_link` and `tertiary_link`, 10.7 km in all (ledger L56). Odd values such as
+24.14 and 9.66 are 15 and 6 miles per hour.
+
+These speeds are one source's choice, made for the whole country. Chapter 11 tries others, and Chapter 9 slows the
+unpaved roads for the rainy season.
+
+Select `roads` in the **Layers** panel, open the **Field Calculator**, tick **Create a new field**, name it `speed`,
+choose **Decimal number (real)**, and enter:
+
+```
+CASE
+  WHEN "highway" = 'trunk' THEN 70
+  WHEN "highway" = 'primary' THEN 60
+  WHEN "highway" = 'primary_link' THEN 72
+  WHEN "highway" = 'secondary' THEN 50
+  WHEN "highway" = 'tertiary' THEN 40
+  WHEN "highway" = 'unclassified' THEN 40
+  WHEN "highway" = 'residential' THEN 24.14
+  WHEN "highway" = 'service' THEN 20
+  WHEN "highway" = 'track' THEN 9.66
+  ELSE 40
+END
+```
+
+![The Field Calculator on roads, making the field speed.](images/06-speed.png){fig-alt="The Field Calculator dialog on the layer roads, with Create a new field ticked, the output field name speed, the type Decimal number (real), and the CASE expression in the editor."}
+
+Click **OK**, then save the edits. No line is left without a speed (ledger L56).
+
+QGIS accepts only this form of `CASE`, with the whole condition after each `WHEN`. The short form of some other
+languages, `CASE "highway" WHEN 'trunk' THEN 70 ...`, is an error here: the preview says the expression is invalid
+(ledger L56).
+
+## 2. The fastest route to Kananggar
+
+Nine desa have Kananggar as their nearest puskesmas in a straight line (Chapter 5). The farthest of them is
+Meurumba, in Kecamatan Kahaungu Eti, 12.22 km away (ledger L57). How long does the trip take on the roads?
+
+The two points, in EPSG:9490, are the `desa_points` point of Meurumba and the `puskesmas` point of Kananggar:
+
+| Point | x, y |
+|---|---|
+| Meurumba | 871872.15, 8899509.61 |
+| Kananggar | 868484.35, 8887750.75 |
+
+**Processing Toolbox > Network analysis > Shortest path (point to point)**:
+
+| Parameter | Value |
+|---|---|
+| Vector layer representing network | `roads` |
+| Path type to calculate | Fastest |
+| Start point | `871872.15,8899509.61 [EPSG:9490]` |
+| End point | `868484.35,8887750.75 [EPSG:9490]` |
+| Advanced Parameters > Speed field | `speed` |
+| Advanced Parameters > Default speed (km/h) | 50 |
+| Advanced Parameters > Topology tolerance | 0 |
+
+Type each point into its box as shown; the button next to the box lets you click a point on the map instead, but a
+typed point is exact. **Default speed** is used only where
+`speed` is NULL, and no line has a NULL speed. Topology tolerance stays 0: Chapter 3 cut the roads at every
+junction, so the ends of roads that meet are the same point.
+
+![The Shortest path (point to point) dialog, filled in as in the table.](images/06-route-dialog.png){fig-alt="The Shortest path (point to point) dialog with roads as the network, Path type Fastest, and the start and end points filled in."}
+
+Click **Run**. The new layer `Shortest path` has one line and three fields: `start`, `end` and `cost`. With **Fastest**,
+`cost` is the time in hours, because the speeds are in km/h: 0.492 hours, or 29.5 minutes (ledger L58).
+
+![The fastest route from Meurumba (top) to Puskesmas Kananggar (bottom) in red, and the straight line between them, dashed.](images/06-route.png){fig-alt="A map of roads in grey in eastern Sumba. A red line follows the roads from a desa point at the top to a puskesmas point at the bottom, winding to the east of a dashed straight line between the same two points."}
+
+The route is 20.06 km long, 1.6 times the straight line. Run the tool again with **Path type** Shortest: the route
+is 19.99 km, and its `cost`, now in metres, is 19,987. It takes 0.3 km more of `residential` road and less of
+`secondary`, and with those speeds it is 12 seconds slower: 29.7 minutes (ledger L58). Here the two routes nearly
+agree. They need not: where a long fast road goes round and a short slow track goes straight, Fastest takes the road.
+
+Two things the tool does not tell you:
+
+- **The walk to the road is free.** The tool joins each point to the nearest point of the nearest road and starts
+  counting there. Meurumba's point is 28 m from a road and Kananggar's 16 m, so it hardly matters here. Across the
+  island, the median desa point is 192 m from a road, and 47 are more than 1 km away (ledger L59). Chapters 8 and 9
+  price that walk.
+- **The route may not be the one people take.** It is the fastest on the roads as OpenStreetMap maps them, at the
+  speeds of section 1.
+
+## 3. From one puskesmas to every desa
+
+One route answers for one desa. **Shortest path (point to layer)** runs from one start point to every feature of a
+layer. Because every road is open in both directions (Chapter 3), the time from the puskesmas to a desa is the time
+from the desa to the puskesmas.
+
+**Network analysis > Shortest path (point to layer)**, with the same network, **Fastest**, the same advanced
+parameters, **Start point** Kananggar (`868484.35,8887750.75 [EPSG:9490]`), and **Vector layer with end points**
+`desa_points`. Run it, and save `Shortest path` into `sumba.gpkg` as `routes_kananggar`; Chapter 7 checks its own
+times against it.
+
+`routes_kananggar` has 470 lines, one for each desa, with the fields of `desa_points` and `start`, `end` and `cost`.
+The **Non-routable features** output is empty. Even so, four desa have no route. Filter the table with
+`"cost" IS NULL`:
+
+![The four desa that point to layer did not reach: cost is NULL, and the route has no geometry.](images/06-null.png){fig-alt="The attribute table of routes_kananggar filtered to four rows, Winumuru, Praisalura, Maidang and Mau Hau, with their kecamatan, kabupaten and wp_sum, NULL in start and cost, and the coordinates of the desa point in end."}
+
+Their 3,927 people have a NULL time and an empty line (ledger L60). Each of the four points is nearest to a road in
+one of the small pieces of the network that Chapter 3 found, pieces that do not connect to the rest. The tool joins
+the point to that road, as it would to any road, and then finds no way from there to Kananggar. Winumuru is one of
+Kananggar's own nine desa: its nearest road is a `track` 576 m away, in a piece of its own.
+
+The parameter **Maximum point distance from network** turns points far from every road into non-routable features.
+Set to 1,000 m, it moves 47 desa there (ledger L60). It does not catch the four above, whose nearest roads are close
+but cut off. A NULL `cost` is the sign to look for.
+
+How many people does Kananggar reach? Open the Field Calculator on `routes_kananggar` (no new field is needed: the
+preview is enough) and enter, for 30 minutes:
+
+```
+sum("wp_sum", filter:= "cost" * 60 <= 30)
+```
+
+| Within | Desa | People |
+|---|---|---|
+| 30 minutes | 16 | 12,761 |
+| 60 minutes | 41 | 40,766 |
+| 120 minutes | 111 | 206,501 |
+
+Eight of Kananggar's nine desa are within 30 minutes of it; the ninth, Winumuru, has no time (ledger L61). By road,
+Kananggar is well inside its 120-minute limit for its own desa. The 111 desa within 120 minutes include many that
+are nearer to another puskesmas: that is the question of Chapter 7.
+
+## 4. 30, 60 and 120 minutes
+
+**Service area (from point)** marks the roads that can be reached from a point within a cost. You need it three
+times, so run it as a batch. Open **Network analysis > Service area (from point)** and click **Run as Batch
+Process…** at the bottom of the dialog. Each row of the batch is one run:
+
+1. Click **Add row** (the plus button) until there are three rows.
+2. Click **Toggle advanced mode** (the gear button at the top left): the batch hides the advanced parameters, such as
+   **Speed field**, until you do.
+3. In the first row, set **Vector layer representing network** to `roads`, **Path type** to Fastest, **Start point**
+   to Kananggar, **Speed field** to `speed`, **Default speed** to 50 and **Topology tolerance** to 0. Then, at the top
+   of each of those columns, click **Autofill…** and choose **Fill Down**, to copy the first row into the others.
+4. In the column **Travel cost**, type `0.5`, `1` and `2`: hours, because the speeds are in km/h.
+5. For **Service area (lines)**, give three file names, such as `service_30.gpkg`, `service_60.gpkg` and
+   `service_120.gpkg`. Leave **Service area (boundary nodes)** empty: it is optional.
+6. Tick **Load layers on completion**.
+
+![The batch dialog of Service area (from point) with three rows, one for each time, before the output files are named. The advanced columns are hidden here.](images/06-batch.png){fig-alt="The batch processing dialog of Service area (from point) with three rows, below a row of Autofill buttons. Each row has roads as the network, Fastest, the start point, and a travel cost of 0.5, 1 and 2; the Service area (lines) column is still empty. Load layers on completion is ticked."}
+
+Click **Run**. Draw the 120-minute layer at the bottom and the 30-minute layer on top:
+
+![The roads Puskesmas Kananggar reaches within 30 minutes (dark red), 60 minutes (orange) and 120 minutes (light orange).](images/06-service.png){fig-alt="A map of eastern Sumba. Around the puskesmas point, a small dark red network of roads; around it a wider orange one; around that a light orange one that reaches far along the main roads."}
+
+Each layer is one feature with every road it reaches, each road twice, once for each direction, as Chapter 3 found.
+After **Dissolve**, the 30-minute area is 320.5 km of road, 60 minutes 1,009.0 km, and 120 minutes 3,268.2 km
+(ledger L62). Within 120 minutes the roads reach the coast to the north and to the east.
+
+A service area has lines, not an area: it says which roads, not which people. To count people, use the desa times
+of section 3.
+
+The travel cost is in hours. Type `60` for 60 minutes, and the area is every road connected to Kananggar, 9,605.7 km
+after **Dissolve**: the largest piece of Chapter 3 (ledger L62).
+
+## 5. Check: the route's time by hand
+
+The tool says the route from Meurumba takes 29.52 minutes. Add it up yourself: length / speed for each road the route
+uses.
+
+1. **Vector overlay > Intersection**: **Input layer** `roads`, **Overlay layer** the `Shortest path` layer of section 2
+   (the Fastest route), **Input fields to keep** `highway` and `speed`, no overlay fields. The output holds the
+   pieces of road that lie along the route.
+2. Open the Field Calculator on `Intersection`, make a new decimal field `minutes` with
+   `$length / 1000 / "speed" * 60`.
+3. **Vector analysis > Statistics by categories**: **Input vector layer** `Intersection`, **Field to calculate
+   statistics on** `minutes`, **Field(s) with categories** `highway`. Open its table:
+
+![The minutes along the route, summed by road class. The picture hides the other statistics.](images/06-check.png){fig-alt="The attribute table of Statistics by category with four rows, residential, secondary, tertiary and unclassified, and the columns highway, count and sum."}
+
+| `highway` | Pieces | km | Speed | Minutes |
+|---|---|---|---|---|
+| `residential` | 2 | 1.615 | 24.14 | 4.02 |
+| `secondary` | 18 | 7.225 | 50 | 8.67 |
+| `tertiary` | 2 | 4.068 | 40 | 6.10 |
+| `unclassified` | 8 | 7.144 | 40 | 10.72 |
+| total | 30 | 20.052 | | 29.50 |
+
+The sum is 29.50 minutes, one second less than the tool's 29.52 (ledger L63). The pieces add up to 20.052 km, against
+20.062 km for the route. The missing 10 m are its two ends: 6.3 m of `secondary` at the start and 3.6 m of
+`residential` at the end, where the route begins and ends partway along a road, and **Intersection** leaves those
+bits out. At their speeds they take 0.99 seconds, which is the difference. The tool adds up length / speed, as you
+did.
+
+The lengths are measured on the ellipsoid of the project (Chapter 1), like `$length`. On the flat map in EPSG:9490
+the route is 20.09 km, 0.13% longer; use `$length`, not `length($geometry)`, to match the tool.
+
+## Checkpoint
+
+You are ready for Chapter 7 when all of these are true:
+
+1. `roads` has a field `speed`, with no NULL, from the table in section 1.
+2. The fastest route from Meurumba to Puskesmas Kananggar takes 29.5 minutes (`cost` 0.492 hours) over 20.06 km.
+3. `sumba.gpkg` holds `routes_kananggar`: 470 lines, four of them with a NULL `cost`.
+4. You can say how many people Kananggar reaches within 30, 60 and 120 minutes (12,761, 40,766 and 206,501).
+5. Your sum of length / speed along the route is within a second of the tool's `cost`.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The Field Calculator says the expression is invalid | `CASE "highway" WHEN 'trunk' ...`, the short form | write the whole condition after each `WHEN`, as in section 1 |
+| Fastest gives the same route and a cost in metres | **Path type** was left on Shortest | choose Fastest |
+| The cost is the same as with Shortest, divided by 50,000 or so | the speed field was not set, so every road has the default 50 km/h | set **Speed field** to `speed` in **Advanced Parameters** |
+| The service area is the whole network | the travel cost was typed in minutes | type hours: `0.5`, `1`, `2` |
+| A desa has NULL `cost` and no line, but is not in **Non-routable features** | its nearest road is in a small piece of the network | see section 3; Chapter 9 lets people walk to a connected road |
+| The service area is twice as long as the roads it covers | each road is in it once for each direction | **Dissolve** it |
+
+## What comes next
+
+One puskesmas, one route at a time. Chapter 7 finds, for every desa, the fastest road trip to its nearest puskesmas
+and hospital with the GRASS tool **v.net.distance**, draws the catchments by road with **v.net.alloc**, and checks
+its times for Kananggar against `routes_kananggar`.

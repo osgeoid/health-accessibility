@@ -1,0 +1,335 @@
+---
+title: "Bab 12: Memeriksa dengan sumber independen"
+glance:
+  build: "`diff_weiss`: waktu tempuh kita ke fasilitas terdekat dikurangi peta kendaraan bermotor Weiss dkk. (2020), pada grid penduduk; `weiss_facilities`, 147 sel fasilitas mereka sebagai titik; `friction_1km` dan satu proses yang menghasilkan kembali peta mereka; `kecamatan_weiss`, selisihnya per kecamatan sebelum dan sesudah"
+  needs: "proyek `sumba.qgz` dari Bab 10, dengan `time_puskesmas.tif`, `time_hospital.tif`, dan `friction_dry.tif` (Bab 9), `friction_path.tif` (Bab 8), serta `weiss2020_motorized.tif` dan `weiss2020_walking.tif` (di `sumba/data` sejak Bab 1)"
+  time: "sekitar 90 menit"
+  level: "menengah; Bab 1 sampai 11 sudah selesai"
+translated-from: 7992b3162f0a
+---
+
+# Bab 12: Memeriksa dengan sumber independen
+
+Setiap pemeriksaan sejauh ini menguji rangkaian tutorial ini terhadap dirinya sendiri: sebuah rute terhadap
+perhitungan manual, **r.cost** terhadap sebuah skrip, total desa terhadap total kabupaten. Pemeriksaan semacam itu
+menangkap kekeliruan kecil, tetapi tidak menangkap pilihan yang salah dengan cara yang sama di semua tempat. Untuk itu
+Anda memerlukan hasil yang dibuat orang lain, dari data mereka sendiri, dengan metode mereka sendiri.
+
+Weiss dkk. (2020) menerbitkan peta waktu tempuh ke rumah sakit atau klinik terdekat untuk seluruh dunia, satu untuk
+perjalanan dengan kendaraan bermotor dan satu dengan berjalan kaki. Di Sumba, peta kendaraan bermotor mereka memberi
+rata-rata perjalanan yang hanya separuh dari rata-rata kita. Bab ini menyandingkan kedua peta, memetakan tempat
+keduanya berbeda, dan mengubah model kita satu input demi satu input sampai model itu menghasilkan kembali peta mereka.
+Apa yang harus diubah menjelaskan mengapa keduanya berbeda.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- membaca isi sebuah raster yang diterbitkan (satuan, ukuran sel, no data) dan menempatkannya pada grid hasil Anda
+  sendiri;
+- memetakan raster selisih dengan kelas di kedua sisi nol, dan membobotinya dengan jumlah penduduk;
+- mengubah sel-sel yang bernilai tertentu menjadi titik dengan **Raster pixels to points**, dan membandingkan dua
+  kumpulan titik dengan **Sample raster values** dan **Join attributes by nearest**;
+- melakukan resampling friksi ke sel yang lebih besar dengan **Warp (reproject)**, dan menjelaskan mengapa **Minimum**
+  dan **Average** memberi jawaban yang berbeda;
+- menjelaskan perbedaan antara dua model dengan mengubah satu input setiap kali.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 10 (Bab 11 tidak menambahkan apa pun yang diperlukan bab ini) dan buka
+`sumba/sumba.qgz`. Di `sumba/data` Anda memerlukan file `time_puskesmas.tif`, `time_hospital.tif`, dan
+`friction_dry.tif` (Bab 9), `friction_path.tif` (Bab 8, bagian 6), serta `weiss2020_motorized.tif` dan
+`weiss2020_walking.tif`; di `sumba.gpkg` layer `puskesmas`, `hospitals`, dan `kecamatan`; dan layer
+`sumba_population_2025` (Bab 4).
+
+## 1. Peta yang diterbitkan
+
+Tambahkan `weiss2020_motorized.tif` dan `weiss2020_walking.tif` dari `sumba/data`, lalu buka **Layer Properties >
+Information** untuk masing-masing. Keduanya berukuran 240 kali 144 sel, masing-masing 0,0083333333 derajat (30 detik
+busur, sekitar 920 m di Sumba), dalam EPSG:4326, no data -9999, dan nilainya dalam menit (ledger L14, L104). Pada
+potongan dunia ini, peta kendaraan bermotor berkisar dari 0 sampai 297,7 menit, dan peta berjalan kaki dari 0 sampai
+782.
+
+Isi kedua peta itu, menurut bagian Methods artikelnya (ledger L103):
+
+- **Fasilitas**: rumah sakit dan klinik dari OpenStreetMap (melalui healthsites.io) dan dari Google Maps, diambil pada
+  pertengahan 2019. Titik-titik dalam sel yang sama, berukuran sekitar 1 km, digabung, sehingga sel itu menjadi satu
+  sumber layanan.
+- **Friksi**: permukaan dengan sel sekitar 1 km yang dibangun dari jalan, rel kereta, perairan, tutupan lahan,
+  elevasi, kemiringan lereng, dan batas negara. Jalannya berasal dari OpenStreetMap (Oktober 2019) dan Google;
+  kecepatan jalannya adalah median batas kecepatan setiap jenis jalan di setiap negara, tabel yang dipakai Bab 6
+  (ledger L55).
+- **Waktu**: jalur biaya terkecil Dijkstra, sebagai `cumulativeCost()` di Google Earth Engine dan `accCost()` di paket
+  R gdistance: gagasan yang sama dengan **r.cost**. Sel laut di-mask dan diisi -9999.
+- **Dua peta**: peta kendaraan bermotor bergerak dengan kecepatan kendaraan bermotor di setiap jalan; peta yang hanya
+  berjalan kaki menempuh setiap jalan dengan 5 km/jam.
+- **Yang tidak tercakup**: musim. Para penulis menyatakan bahwa peta itu tidak memperhitungkan perubahan waktu tempuh
+  harian atau musiman.
+
+Artikel mereka juga melaporkan validasi metode terhadap waktu tempuh dari Google Maps API: rata-rata selisihnya dalam
+rentang 15,8 menit (ledger L103). Itu pemeriksaan metode mereka di tempat lain, bukan di Sumba; bab ini membuat
+pemeriksaannya sendiri.
+
+Dua perbedaan sudah terlihat sebelum perhitungan apa pun. Sel mereka sekitar sembilan kali lebih lebar daripada sel
+kita. Dan daftar fasilitas mereka bukan daftar kita: kita menghitung 60 puskesmas dan 11 rumah sakit dari Kemenkes,
+mereka menghitung setiap rumah sakit dan klinik dalam sumber mereka.
+
+## 2. Penduduk yang sama, grid yang sama
+
+Pertama, peta kita, dalam ukuran yang sama dengan peta mereka: waktu ke fasilitas terdekat, dari jenis mana pun.
+
+1. **Raster calculator**: `min("time_puskesmas@1", "time_hospital@1") / 60`, disimpan sebagai
+   `sumba/data/time_nearest.tif`. Dalam menit, pada grid 100 m dari Bab 9.
+2. **Warp (reproject)** `time_nearest` ke grid penduduk, seperti di Bab 10: **Target CRS** EPSG:4326,
+   **Nearest Neighbour**, resolusi `0.00083333333`, extent dari `sumba_population_2025`. Disimpan sebagai
+   `time_nearest_4326.tif`.
+3. **Warp** yang sama untuk `weiss2020_motorized`, disimpan sebagai `weiss2020_motorized_4326.tif`.
+
+Sel mereka tepat selebar sepuluh sel penduduk, dan kedua grid berawal di 118,9° BT, 9,2° LS. Jadi setiap sel penduduk
+mengambil nilai sel Weiss yang melingkupi titik tengahnya, dan semua 3.457.440 sel mendapat nilai (ledger L104). Tidak
+ada yang dirata-ratakan dan tidak ada yang hilang.
+
+Lalu bobot keduanya dengan jumlah penduduk, seperti yang dilakukan Bab 10 untuk puskesmas (ledger L96):
+
+| | Peta kita: 60 puskesmas dan 11 rumah sakit | Weiss dkk. 2020, kendaraan bermotor |
+|---|---|---|
+| Rata-rata perjalanan, dibobot dengan penduduk | 10,82 menit | 5,84 menit |
+| Median sel tempat penduduk tinggal | 12,8 | 5,7 |
+| Penduduk yang lebih dari 60 menit | 5.471 (0,66%) | 145 (0,02%) |
+| Penduduk yang lebih dari 120 menit | 686 (0,08%) | 17 |
+| Penduduk di sel tanpa nilai | 933 | 30.949 |
+
+Baris terakhir perlu dilihat lebih dulu (ledger L105). Peta mereka tidak bernilai untuk 30.949 penduduk pada grid
+WorldPop, dan 30.168 di antaranya berada di sel Weiss yang tersambung dengan laut lepas di sekitar pulau: di sepanjang
+pantai, peta mereka berhenti lebih awal daripada WorldPop dan friksi kita. Tempat-tempat ini tidak kosong: sebagian
+besar ada di Umalulu (8.786 jiwa), Kota Waingapu (5.508), dan Pandawai (4.556). Bandingkan kedua peta hanya di tempat
+keduanya bernilai, yaitu 794.325 jiwa. Di sana, rata-rata kita 10,78 menit dan rata-rata mereka 5,84.
+
+## 3. Selisihnya, dipetakan
+
+1. **Raster calculator**, **Output CRS** dibiarkan kosong, seperti di Bab 10 (ledger L91):
+   `"time_nearest_4326@1" - "weiss2020_motorized_4326@1"`, disimpan sebagai `diff_weiss.tif`. Di atas nol, perjalanan
+   kita lebih lama.
+2. **Symbology > Singleband pseudocolor**, **Interpolation** `Discrete`. Dengan **Discrete**, setiap nilai dalam
+   daftar adalah batas atas kelasnya. Masukkan lima kelas dengan tanda plus hijau:
+
+| Nilai | Warna | Label |
+|---|---|---|
+| -30 | biru tua | kita lebih singkat, lebih dari 30 menit |
+| -10 | biru muda | lebih singkat 10 sampai 30 |
+| 10 | putih atau abu-abu muda | selisih dalam 10 menit |
+| 30 | merah muda | lebih lama 10 sampai 30 |
+| 100000 | merah tua | lebih lama, lebih dari 30 |
+
+![Waktu tempuh kita ke fasilitas terdekat dikurangi peta kendaraan bermotor Weiss dkk. (2020), musim kemarau, pada grid penduduk. Merah: perjalanan kita lebih lama.](images/12-diff.png){fig-alt="Peta Sumba dengan garis batas keempat kabupaten. Area merah tua yang luas, tempat waktu kita lebih lama lebih dari 30 menit, menutupi sebagian besar pedalaman Sumba Timur serta sebagian Sumba Tengah dan bagian utara Sumba Barat Daya. Pita putih, selisih dalam 10 menit, mengikuti jalan melintasi pulau dan menutupi sebagian besar bagian barat. Bercak biru kecil, tempat waktu kita lebih singkat, terdapat di selatan Sumba Timur dan di sepanjang beberapa lembah di timur."}
+
+Peta ini menampilkan setiap sel yang bernilai, berpenduduk atau tidak. Jika dibobot dengan penduduk (ledger L106):
+
+| Selisih | Penduduk | Persentase |
+|---|---|---|
+| kita lebih singkat, lebih dari 30 menit | 2 | 0,0% |
+| lebih singkat 10 sampai 30 | 17.163 | 2,2% |
+| selisih dalam 10 menit | 647.971 | 81,6% |
+| lebih lama 10 sampai 30 | 112.357 | 14,1% |
+| lebih lama, lebih dari 30 | 16.831 | 2,1% |
+
+Bagi empat dari lima penduduk, kedua peta sesuai dalam rentang 10 menit. Di tempat keduanya tidak sesuai, peta kita
+hampir selalu yang lebih lama. Rata-rata selisih memerlukan dua raster dan dua penjumlahan. **Raster calculator**:
+`"sumba_population_2025@1" * "diff_weiss@1"` disimpan sebagai `people_diff.tif`, dan
+`"sumba_population_2025@1" * ("diff_weiss@1" = "diff_weiss@1")` disimpan sebagai `people_with_diff.tif`. Sebuah nilai
+selalu sama dengan dirinya sendiri, jadi raster kedua memuat jumlah penduduk di setiap sel tempat `diff_weiss`
+bernilai. **Raster layer statistics** memberi **Sum** masing-masing: 3.925.234,4 dan 794.324,9, rata-rata selisih
+4,94 menit (ledger L106).
+
+## 4. Fasilitas mereka
+
+Sel bernilai 0 menit adalah tempat perjalanan tidak memakan biaya: sel tempat jalur biaya terkecil berawal, yang
+dalam metode mereka adalah sel berisi satu fasilitas atau lebih (ledger L103). Kedua peta memiliki 147 sel seperti itu
+di Sumba, sel-sel yang sama pada keduanya (ledger L104). Jadikan sel-sel itu titik:
+
+1. **Raster calculator**: `1 / ("weiss2020_motorized@1" = 0)` dengan **Reference layer(s)** `weiss2020_motorized` dan
+   **Output CRS** EPSG:4326, disimpan sebagai `weiss_facility_cells.tif`. Pengujian itu memberi 1 atau 0, dan 1 / 0
+   tidak bernilai: trik dari Bab 8 yang hanya mempertahankan sel yang Anda inginkan.
+2. **Processing Toolbox > Vector creation > Raster pixels to points**, **Raster layer** `weiss_facility_cells`,
+   **Field name** `VALUE`. Tool ini membuat satu titik di tengah setiap sel yang bernilai: 147 titik, semuanya di
+   dalam kabupaten. Simpan ke `sumba.gpkg` sebagai `weiss_facilities`, dalam EPSG:9490.
+
+Sekarang 71 fasilitas kita dalam satu layer. **Vector general > Merge vector layers**, **Input layers** `puskesmas` dan
+`hospitals`, **Destination CRS** EPSG:9490, dan biarkan output sementara. Ganti namanya menjadi `facilities`. Layer ini
+memiliki field `layer` yang menunjukkan dari layer mana setiap titik berasal. Untuk menyimpannya di `sumba.gpkg`, hapus
+dulu field `fid` (**Drop field(s)**), seperti di Bab 9: kedua layer menomori fiturnya mulai dari 1, dan GeoPackage
+menolak fitur 1 yang kedua (ledger L107).
+
+Dua tool membandingkan kedua daftar:
+
+- **Raster analysis > Sample raster values**, **Input layer** `facilities`, **Raster layer** `weiss2020_motorized`,
+  **Output column prefix** `weiss_`. Sebanyak 26 dari 71 fasilitas kita terletak di sel bernilai 0 menit: 20 dari 60
+  puskesmas dan 6 dari 11 rumah sakit. Tiga bernilai NULL, di sel pantai yang dibiarkan kosong oleh peta mereka:
+  Puskesmas Melolo, Puskesmas Waingapu, dan RSIA Mitra Ananda. Untuk 42 lainnya, peta mereka memberi median 7,4 menit
+  untuk mencapai fasilitas terdekat dari fasilitas kita, paling lama 31,5 (ledger L107).
+- **Vector general > Join attributes by nearest**, **Input layer** `weiss_facilities`, **Input layer 2**
+  `facilities`, **Maximum nearest neighbors** `1`. Field baru `distance` dalam meter. Separuh sel mereka terletak lebih
+  dari 2.756 m dari fasilitas kita mana pun; 24 berada dalam jarak 500 m, 86 lebih dari 2 km, dan 37 lebih dari 5 km.
+  Sebaliknya, dari `facilities` ke `weiss_facilities`, separuh fasilitas kita terletak dalam jarak 1.315 m dari salah
+  satu sel mereka, dan 27 lebih dari 2 km. Yang terjauh adalah Puskesmas Tanaraing di Rindi (14,5 km) dan Lailunggi di
+  Pinu Pahar (14,2 km); kedua titik itu berasal dari nama tempat di Bab 2 (ledger L107, L27).
+
+![Sumba Timur: peta kendaraan bermotor Weiss dkk. (2020) dalam warna abu-abu, sel bernilai 0 menit berwarna hitam dan sebagai kotak oranye (weiss_facilities), puskesmas kita sebagai lingkaran hijau, dan rumah sakit sebagai tanda silang biru.](images/12-cells.png){fig-alt="Peta Sumba Timur di atas peta kendaraan bermotor Weiss dalam gradasi abu-abu, lebih terang untuk waktu yang lebih singkat. Kotak oranye menandai sel fasilitas Weiss dan lingkaran hijau menandai puskesmas kita. Banyak kotak terletak di antara lingkaran, di tempat yang tidak memiliki puskesmas kita, dan beberapa lingkaran berada jauh dari kotak mana pun."}
+
+Jadi kedua daftar hanya tumpang tindih sebagian. Peta mereka memuat banyak fasilitas yang tidak ada di peta kita, yang
+mungkin klinik yang tidak kita hitung atau bangunan yang sama yang ditempatkan di lokasi lain: titik-titik mereka tidak
+ada di dalam peta, hanya selnya, dan satu sel bisa memuat beberapa fasilitas. Peta mereka juga melewatkan sebagian
+fasilitas kita, di antaranya puskesmas yang titiknya paling tidak pasti di antara titik-titik kita sendiri (Bab 11).
+
+## 5. Fasilitas mereka, model kita
+
+Apakah daftar yang lebih panjang menjelaskan selisih itu? Jalankan model kita dari sel-sel mereka.
+
+1. **r.cost**, **Unit cost layer** `friction_dry`, **Start points** `weiss_facilities`, knight's move (langkah kuda)
+   dan keep null values diaktifkan, disimpan sebagai `time_weissfac.tif`.
+2. **Raster calculator** `"time_weissfac@1" / 60`, disimpan sebagai `time_weissfac_min.tif`, lalu **Warp** ke grid
+   penduduk seperti di bagian 2.
+
+| Model kita, sel 100 m | Rata-rata perjalanan | Penduduk yang lebih dari 60 menit | Dalam 10 menit dari peta mereka |
+|---|---|---|---|
+| 71 fasilitas kita | 10,82 | 5.471 | 81,6% |
+| 147 sel fasilitas mereka | 10,29 | 5.079 | 91,3% |
+
+Fasilitas mereka membuat rata-rata perjalanan setengah menit lebih singkat, tidak lebih (ledger L108). Dari 4,94
+menit selisih kedua peta, daftar fasilitas menyumbang 0,66 dan bagian lain model 4,28. Namun bagian penduduk yang
+selisihnya dalam 10 menit dari peta mereka naik dari 81,6% menjadi 91,3%. Daftar fasilitas lebih banyak mengubah
+lokasi perjalanan yang panjang, dari tempat ke tempat, daripada mengubah rata-ratanya: daftar mereka lebih dekat bagi
+sebagian penduduk, dan bagi 48%, daftar kitalah yang lebih dekat. Jadi daftar fasilitas menjelaskan sebagian peta di
+bagian 3, tetapi tidak menjelaskan mengapa perjalanan mereka hanya separuh dari perjalanan kita.
+
+## 6. Ukuran sel
+
+Lihat lagi apa itu sel. Dalam model kita, sebuah sel selebar 100 m. Orang yang tinggal 400 m dari jalan melintasi
+empat sel lahan, dengan kecepatan berjalan kaki dari Bab 8, sebelum mencapai jalan. Dalam sel selebar 1 km yang dilalui
+jalan, hanya ada satu kecepatan untuk seluruh sel. Bagian Methods mereka menyebutkan kecepatan yang mana: jenis jalan
+tercepat di dalam sel itulah yang berlaku (ledger L103). Jadi tidak ada orang di sel jalan yang berjalan kaki ke
+jalan. Model kita bisa melakukan hal yang sama:
+
+1. **Warp (reproject)** `friction_dry`: **Target CRS** EPSG:9490, **Resampling method to use** `Minimum`,
+   **Output file resolution in target georeferenced units** `1000`, extent dari `friction_dry`. Disimpan sebagai
+   `friction_1km_100.tif`. **Minimum** mempertahankan sel 100 m tercepat dari setiap sel 1 km: jalannya, jika ada.
+2. **Raster calculator**: `"friction_1km_100@1" * 10`, disimpan sebagai `friction_1km.tif`. Friksi dinyatakan dalam
+   detik untuk melintasi satu sel (Bab 8); sel yang sepuluh kali lebih lebar memerlukan waktu sepuluh kali lebih lama.
+3. **r.cost** pada `friction_1km`, sekali dari `facilities` dan sekali dari `weiss_facilities`; lalu `/ 60` dan
+   **Warp** ke grid penduduk, seperti sebelumnya. Disimpan sebagai `time_1km_ours` dan `time_1km_weiss`, dengan `_min`
+   dan `_min_4326`.
+
+![Warp (reproject) dengan Resampling method to use diatur ke Minimum dan resolusi 1000: setiap sel 1 km mengambil sel 100 m tercepatnya.](images/12-warp.png){fig-alt="Dialog Warp (reproject). Input layer adalah friction_dry, Target CRS adalah EPSG:9490 - SRGI2013 / UTM zone 50S, Resampling method to use adalah Minimum, dan Output file resolution in target georeferenced units adalah 1000."}
+
+Untuk melihat mengapa pilihan ini penting, jalankan langkah 1 sekali lagi dengan **Average** (ledger L109):
+
+| Model kita | Fasilitas | Rata-rata perjalanan | Penduduk yang lebih dari 60 menit | Dalam 10 menit dari peta mereka |
+|---|---|---|---|---|
+| 100 m | 71 fasilitas kita | 10,82 | 5.471 | 81,6% |
+| 1 km, **Average** | 71 fasilitas kita | 80,04 | 384.830 | 16,0% |
+| 1 km, **Minimum** | 71 fasilitas kita | 6,31 | 1.059 | 90,5% |
+| 1 km, **Minimum** | 147 sel mereka | 5,90 | 1.210 | 98,3% |
+| Weiss dkk. 2020, kendaraan bermotor | | 5,84 | 145 | |
+
+**Average** mencampur jalan dengan lahan di sekitarnya, sehingga sel 1 km yang dilalui jalan dilintasi dengan
+kecepatan yang hanya sedikit di atas kecepatan berjalan kaki, dan seluruh pulau seolah merangkak. **Minimum**
+membiarkan jalan menentukan kecepatan seluruh selnya. Dengan sel 1 km yang dilintasi dengan kecepatan tercepatnya dan
+dengan sel fasilitas mereka, model kita menghasilkan rata-rata mereka dengan selisih tidak lebih dari 0,07 menit, dan
+98,3% penduduk berada dalam rentang 10 menit dari peta mereka (ledger L109).
+
+Jadi kedua peta terutama berbeda karena ukuran sel, dan hanya sedikit karena fasilitas. Sisanya kecil: kecepatan
+jalan, tutupan lahan, dan kecepatan berjalan kaki di luar jalan. Kecepatan jalan kita memang berasal dari mereka sejak
+awal (Bab 6, ledger L55). Jalan mereka bahkan sedikit lebih lebar: dari jalan Google, setiap sel dalam jarak 500 m
+dari jalan dihitung sebagai sel jalan, dengan kecepatan jalan generik di tempat OpenStreetMap tidak memiliki jalan
+(ledger L103).
+
+Apa artinya bagi Bab 10? Pada sel 1 km, penduduk yang lebih dari 60 menit dari fasilitas turun dari 5.471 menjadi
+1.059, dan yang lebih dari 120 menit dari 686 menjadi 59. Peta yang kasar memulai perjalanan setiap orang di sel jalan
+dari jalan itu sendiri. Bagi penduduk yang tinggal jauh dari jalan, yang justru ingin ditemukan Bab 10, titik awal itu
+terlalu optimistis. Itulah sebabnya tutorial ini bekerja pada sel 100 m, dan sebabnya peta 1 km adalah alat yang
+keliru untuk menghitung mereka.
+
+## 7. Peta berjalan kaki
+
+Peta berjalan kaki mereka memberi rata-rata perjalanan 47 menit. Waktu berjalan kaki dari Bab 8 dua kali lipatnya.
+Skrip pemeriksaan membandingkan empat pejalan kaki (ledger L110):
+
+| Model berjalan kaki | Fasilitas | Rata-rata perjalanan | Penduduk yang lebih dari 60 menit | Dalam 30 menit dari peta mereka |
+|---|---|---|---|---|
+| `friction_walk`, 100 m: di luar jalan setapak, Bab 8 | 71 fasilitas kita | 94,57 | 475.981 (57,7%) | |
+| `friction_path`, 100 m: di jalan setapak, di semua tempat | 147 sel mereka | 57,17 | 252.961 (30,6%) | 92,1% |
+| `friction_path`, 1 km, **Minimum** | 147 sel mereka | 46,90 | 213.736 (25,9%) | 97,8% |
+| Weiss dkk. 2020, hanya berjalan kaki | | 47,06 | 202.190 (24,5%) | |
+
+Untuk menjalankan sendiri model terakhir kita, ulangi bagian 6 dengan `friction_path` sebagai pengganti
+`friction_dry`, hanya dari `weiss_facilities`.
+
+Pejalan kaki mereka berperilaku seperti pejalan kaki Bab 8 di jalan setapak, di semua tempat, dengan kecepatan Tobler
+(5 km/jam di tanah datar), pada sel 1 km. Bagian Methods mereka memberi 5 km/jam di setiap jalan (ledger L103), dan sel
+1 km yang dilalui jalan adalah sel jalan. Pejalan kaki kita berjalan di luar jalan setapak, dengan 0,6 dari kecepatan
+itu, sampai menemukan jalan yang tidak dapat ditempuhnya dengan kendaraan. Kedua peta menjawab dua pertanyaan yang
+berbeda, dan tidak satu pun merupakan kesalahan yang lain. Mana yang dipakai bergantung pada cara penduduk Sumba
+berjalan kaki ke puskesmas, dan itu tidak dapat dijawab oleh peta mana pun dalam tutorial ini.
+
+## 8. Pemeriksaan: selisih yang dipetakan dan dijelaskan
+
+Rencana bab ini menetapkan pemeriksaannya: selisihnya dipetakan, dan dijelaskan. Petakan selisih itu per kecamatan,
+sebelum dan sesudah dua perubahan di bagian 5 dan 6.
+
+1. **Raster calculator**: `"time_1km_weiss_min_4326@1" - "weiss2020_motorized_4326@1"`, disimpan sebagai
+   `diff_weiss_left.tif`: sisa selisih setelah kedua perubahan. Lalu buat `people_left.tif` dan `people_with_left.tif`
+   darinya, seperti di bagian 3.
+2. **Zonal statistics** (Sum) pada `kecamatan`, lima kali: `sumba_population_2025` (prefiks `pop_`), `people_diff`
+   (`diff_`), `people_with_diff` (`diffw_`), `people_left` (`left_`), dan `people_with_left` (`leftw_`). Simpan
+   hasilnya di `sumba.gpkg` sebagai `kecamatan_weiss`.
+3. **Field Calculator**, dua field **Decimal number**: `diff_mean` sebagai `"diff_sum" / "diffw_sum"` dan `left_mean`
+   sebagai `"left_sum" / "leftw_sum"`.
+
+![Rata-rata selisih per kecamatan, dibobot dengan penduduk: model 100 m kita dengan 71 fasilitas kita dikurangi peta kendaraan bermotor Weiss dkk. (2020).](images/12-kecamatan.png){fig-alt="Peta 45 kecamatan Sumba dalam lima kelas rata-rata selisih. Bagian barat pucat: selisih dalam 5 menit atau 5 sampai 10 menit lebih lama. Empat kecamatan di tengah dan selatan Sumba Timur berwarna merah tua, 20 sampai 30 menit lebih lama, dengan kecamatan lain di sekitarnya pada 10 sampai 20. Dua kecamatan di pantai tenggara berwarna biru: peta kita lebih singkat 5 sampai 10 menit."}
+
+![Peta yang sama setelah kedua perubahan: model kita pada sel 1 km (Minimum) dari sel fasilitas mereka, dikurangi peta mereka.](images/12-kecamatan-left.png){fig-alt="Peta kecamatan yang sama setelah kedua perubahan: setiap kecamatan berada di kelas -5 sampai 5 menit."}
+
+| Kecamatan | Penduduk | Rata-rata selisih, menit | Setelah kedua perubahan |
+|---|---|---|---|
+| Mahu (Sumba Timur) | 3.414 | 27,8 | 1,4 |
+| Ngadu Ngala (Sumba Timur) | 4.641 | 24,5 | -0,1 |
+| Pinu Pahar (Sumba Timur) | 6.720 | 23,7 | 1,8 |
+| Kambata Mapambuhang (Sumba Timur) | 4.043 | 21,0 | 3,1 |
+| Matawai La Pawu (Sumba Timur) | 5.704 | 16,9 | 2,0 |
+| Pahunga Lodu (Sumba Timur) | 13.584 | -8,5 | -4,4 |
+| Karera (Sumba Timur) | 8.379 | -5,8 | 0,0 |
+
+Sebelumnya, perjalanan kita rata-rata lebih lama di 43 dari 45 kecamatan, dan lebih lama lebih dari 5 menit di 30
+kecamatan. Setelah kedua perubahan, tidak ada kecamatan yang selisihnya lebih dari 5 menit, dan selisihnya lebih kecil
+di 44 dari 45 kecamatan (ledger L111). Enam selisih terbesar semuanya ada di Sumba Timur, di antaranya Pinu Pahar,
+Kambata Mapambuhang, dan Matawai La Pawu, yang menurut Bab 10 paling jauh dari layanan kesehatan (ledger L93). Sisa
+selisih terbesar ada di Pahunga Lodu, tempat model kita masih lebih singkat 4,4 menit.
+
+Itulah pemeriksaannya: selisihnya sudah dipetakan, dan dua penyebab yang disebutkan, ukuran sel dan daftar fasilitas,
+menghilangkannya. Peta kita tidak salah di tempat peta itu lebih lama. Peta kita bertanya tentang orang di sel 100 m,
+sedangkan peta mereka bertanya tentang sel 1 km. Selain itu, peta mereka hanya memiliki satu musim; Bab 9 menunjukkan
+apa yang ditambahkan oleh musim hujan.
+
+## Checkpoint
+
+Anda siap untuk Bab 13 bila semua hal berikut benar:
+
+1. `diff_weiss` memberi rata-rata selisih, dibobot dengan penduduk, sekitar 4,9 menit atas 794.325 jiwa.
+2. `weiss_facilities` memiliki 147 titik, dan **Sample raster values** menempatkan 26 dari 71 fasilitas kita di sel
+   bernilai 0.
+3. Proses pada `friction_1km` (**Minimum**) dari `weiss_facilities` memberi rata-rata perjalanan sekitar 5,9 menit.
+4. Di `kecamatan_weiss`, tidak ada `left_mean` yang melampaui 5 menit, ke arah mana pun.
+5. Anda dapat menjelaskan dalam satu kalimat mengapa peta kita memberi perjalanan yang lebih lama daripada peta mereka.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Menyimpan `facilities` ke `sumba.gpkg` gagal dengan `UNIQUE constraint failed: facilities.fid` | kedua layer yang digabung menomori fiturnya mulai dari 1 | **Drop field(s)** `fid` dulu, atau biarkan layer sementara |
+| Proses 1 km memberi rata-rata perjalanan sekitar 80 menit | **Average** dipilih di **Warp** | pilih **Minimum** |
+| Proses 1 km memberi perjalanan sepuluh kali terlalu singkat | friksi tidak dikalikan 10 | `"friction_1km_100@1" * 10`: friksi adalah detik per sel |
+| `diff_weiss` tidak berada pada grid penduduk | **Output CRS** diatur ke EPSG:9490 di Raster calculator | biarkan kosong, atau EPSG:4326 (ledger L91) |
+| `weiss_facility_cells` kosong | `= 0` diuji pada layer yang di-warp dengan resampling lain, atau pada peta berjalan kaki karena salah ketik | uji `weiss2020_motorized` itu sendiri, seperti saat dimuat |
+
+## Selanjutnya
+
+Bagian II dan III membangun rangkaian langkah demi langkah, dan bab ini menguji hasilnya terhadap hasil lain. Bagian IV
+menjadikan rangkaian itu satu tool: Bab 13 memasukkan langkah-langkah dari titik fasilitas sampai penduduk yang tidak
+terjangkau ke dalam sebuah model di **Model Designer**, dan memeriksa bahwa model itu memberi angka yang sama dengan
+hasil langkah demi langkah.

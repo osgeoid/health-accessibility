@@ -1,0 +1,176 @@
+---
+title: "Chapter 14: Where one more puskesmas helps most"
+glance:
+  build: "three upgrades chosen one round at a time in each season, the `round_` layers of every round, `upgrades_rainy`, and a check that builds the last round again from scratch"
+  needs: "Chapter 13's `pustu_upgrade.model3`, `pustu_limit`, `pustu_results` and its output rasters (`over_remote_4.tif` and the rest); `friction_dry.tif` and `friction_wet.tif` (Chapter 9), `over_puskesmas.tif`, `over_puskesmas_wet.tif`, `puskesmas_remote` and `puskesmas_other` (Chapter 10)"
+  time: "about 1.5 hours, of which about 40 minutes is QGIS running the model"
+  level: "intermediate; Chapters 1 to 13 done"
+---
+
+# Chapter 14: Where one more puskesmas helps most
+
+Chapter 13 answered one question for each pustu: if it alone became a puskesmas, how many people would still be
+beyond the limit? Upgrading more than one is another question. Two pustu near each other can bring the same people
+within reach, and the second then adds less than its own count says.
+
+This chapter chooses one upgrade at a time. Round 1 picks the best pustu. Its result becomes the island as it would be
+with that upgrade, and round 2 runs the model again on that island. Choosing the best step each time is called a
+**greedy** choice. A model cannot take its own output back as the input of its next run, so the rounds are run by
+hand, which also leaves time to look at each choice.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- choose upgrades one round at a time, and say why the counts of separate upgrades do not add up;
+- give the output of one run to the next run as its input;
+- keep only the candidates still worth running, with **Extract by expression** and **Drop field(s)**;
+- run the same model for the rainy season by changing only its inputs;
+- check the rounds by building the last one again from scratch.
+
+**Before running** this chapter, finish Chapter 13 and open `sumba/sumba.qgz`. You need `pustu_upgrade.model3` in
+the **Processing Toolbox**; in `sumba.gpkg` the layers `pustu_limit` and `pustu_results` (Chapter 13) and
+`puskesmas_remote` and `puskesmas_other` (Chapter 10); and in `sumba/data` the files of Chapter 13's runs
+(`over_remote_0.tif` to `over_remote_26.tif`, `over_other_0.tif` to `over_other_11.tif`), `friction_dry.tif` and
+`friction_wet.tif` (Chapter 9), and `over_puskesmas.tif` and `over_puskesmas_wet.tif` (Chapter 10).
+
+## 1. Round 1 is Chapter 13
+
+`pustu_results` is round 1 of the dry season. Its first row, sorted by `beyond`, is Pustu Kawatu: 807.5 people
+beyond the limit before, 760.2 after, 47.3 brought within reach (ledger L117).
+
+Its field `layer` says `result_remote_4`: the run for Pustu Kawatu wrote the files ending in `_4`. The same run saved
+the other output, **Seconds past the limit with the candidate**, as `over_remote_4.tif`. That raster is `over_puskesmas`
+with Pustu Kawatu as one more puskesmas. Add it to the project: it is the input of round 2.
+
+## 2. Who goes on to the next round
+
+Round 2 does not need all 38 other pustu. From one round to the next, the seconds past the limit can only go down,
+and the cells beyond the limit can only become fewer. A pustu that brought no one within reach in round 1 cannot
+bring anyone within reach later. Only the 11 others that helped go on.
+
+**Extract by expression** on `pustu_results`:
+
+```
+"beyond" < 807.5 AND "osm_id" <> 2264514255
+```
+
+The first half keeps the pustu that helped; the second leaves out Pustu Kawatu itself, by its OSM id, because names
+repeat: two pustu are `Pustu Pr.Kareha`, and several are named only `Pustu`. The result has 11 pustu (ledger L117).
+Then **Vector table > Drop field(s)** `beyond`, `layer` and `path`: the next run writes `beyond` again and the next
+merge writes `layer` and `path` again, so the old ones go first. Save it as `round_dry_2_pustu`.
+
+![Extract by expression on pustu_results, keeping the pustu that helped in round 1, less Pustu Kawatu.](images/14-next.png){fig-alt="The Extract by expression dialog. Input layer pustu_results; Expression: beyond less than 807.5 AND osm_id not equal to 2264514255."}
+
+## 3. Rounds 2 and 3
+
+Split `round_dry_2_pustu` by class as in Chapter 13, section 1: all 11 have a remote puskesmas nearest, so all get
+the limit of 7200 seconds (ledger L117). Then **Run Model…**, with **Iterate over this layer** on, as in Chapter 13,
+and one input changed:
+
+- **Candidate** the remote pustu of `round_dry_2_pustu`; **Friction** `friction_dry`; **Limit** 7200;
+  **Population** `sumba_population_2025`;
+- **Seconds past the limit now**: `over_remote_4`, the island with Pustu Kawatu;
+- the outputs saved as `sumba/data/over_dry_2_remote.tif` and `sumba/data/result_dry_2_remote.gpkg`.
+
+![The model's dialog for round 2: the candidates are the remote pustu still in play, and Seconds past the limit now is over_remote_4, the output of round 1.](images/14-round2.png){fig-alt="The dialog of the model pustu_upgrade. Candidate is round_dry_2_remote with the iterate button pressed; Friction friction_dry; Limit for the candidate, seconds 7200; Seconds past the limit now over_remote_4; Population sumba_population_2025."}
+
+Merge the 11 results and drop `fid`, as in Chapter 13, section 5, saved as `round_dry_2`. Sort by `beyond`, choose
+the first, find its output raster by its `layer` field, and pick the next round's pustu as in section 2. Round 3 is
+the same again. The three rounds (ledger L117):
+
+| Round | Chosen | Kecamatan | People beyond, before and after | Brought within reach |
+|---|---|---|---|---|
+| 1 | Pustu Kawatu | Matawai La Pawu | 807.5 to 760.2 | 47.3 |
+| 2 | `Puskesmas Pembantu` (OSM way 534610234) | Kota Waingapu | 760.2 to 713.2 | 47.0 |
+| 3 | `Pustu` (OSM node 2172833159) | Kambera | 713.2 to 697.6 | 15.6 |
+
+Three upgrades bring 109.9 of the 807.5 people within reach, 13.6%. After round 3, seven pustu would still help
+(ledger L117).
+
+The order moves between rounds. In round 1 Pustu Maradamundi (782.0) was ahead of the `Pustu` of Kambera (783.7). In
+round 3 the `Pustu` of Kambera won, 697.6 against Maradamundi's 699.0 (ledger L117). Each round counts only the people
+still beyond the limit after the rounds before it, so the order of round 1 is no guide to round 3.
+
+## 4. Why not the three best of round 1 at once
+
+The three best of round 1 are Pustu Kawatu, the `Puskesmas Pembantu` of Kota Waingapu, and Pustu Maradamundi. Their
+counts from round 1 add up to 119.8 people brought within reach. Upgraded together, they bring 108.5 within reach
+(ledger L119). Adding the counts counts 11.3 people twice. The three rounds bring 109.9, a little more than the
+three best taken at once, because round 3 chose by what was left after rounds 1 and 2.
+
+## 5. The rainy season
+
+The model needs no change for the rainy season, only other inputs: **Friction** `friction_wet` and **Seconds past
+the limit now** `over_puskesmas_wet`. Check them first, as in Chapter 13, section 4: with puskesmas Nggoa as the
+candidate, `beyond` is 4,871.8, the rainy-season count of Chapter 10 (ledger L118).
+
+Here the **Fill NoData cells** step of Chapter 13 matters. The closed rivers cut the island into pieces, and a pustu
+reaches only its own piece. Without that step, one pustu would leave 0 people beyond the limit instead of 4,871.8
+(ledger L113).
+
+Round 1 runs all 39 pustu on `friction_wet`: 27 with the limit 7200, 12 with the limit 3600. Of the 39, 15 bring
+someone within reach, and none of them is one of the 12 (ledger L118). The rounds:
+
+| Round | Chosen | Kecamatan | People beyond, before and after | Brought within reach |
+|---|---|---|---|---|
+| 1 | Pustu Pulupanjang | Nggaha Ori Angu | 4,871.8 to 4,777.9 | 93.9 |
+| 2 | `Pustu` (OSM node 2172833159) | Kambera | 4,777.9 to 4,702.4 | 75.5 |
+| 3 | Pustu Hobajangi | Wanokaka, Sumba Barat | 4,702.4 to 4,642.9 | 59.5 |
+
+![The rainy-season round 1, sorted by beyond.](images/14-rainy.png){fig-alt="The attribute table of round_rainy_1 sorted by beyond: Pustu Pulupanjang first at 4777.9, then Pustu at 4796.3, Pustu Maradamundi 4804.2 and Pustu Hobajangi 4812.3, down to Pustu Waiha at 4871.8, with the columns osm_id, name, pk_nama, pk_karakteristik_wilayah, beyond and layer."}
+
+Three upgrades bring 228.9 of the 4,871.8 people within reach in the rainy season, 4.7% (ledger L118).
+The best choice is not the same as in the dry season: Pustu Pulupanjang, first in the rainy season, was twelfth in
+the dry season, bringing 2.6 people within reach (Chapter 13). Pustu Hobajangi, in Sumba Barat, brings no one
+within reach in the dry season. Only the `Pustu` of Kambera is chosen in both seasons.
+
+The three best of round 1 taken together do worse here than in the dry season: 169.4 people within reach, against
+228.9 for the three rounds (ledger L119). The third of them, Pustu Maradamundi, adds nothing, to one decimal, once the
+`Pustu` of Kambera is upgraded: the three together leave 4,702.4 people beyond the limit, the same as rounds 1 and 2
+alone. In the rainy season, the people Pustu Maradamundi would bring within reach are people the `Pustu` of Kambera
+brings within reach already. The two have the same nearest puskesmas, Kambata Mapambuhang (ledger L117).
+
+![The rainy season after three upgrades: in green the cells brought within reach of a puskesmas, in red the cells still beyond the limit. The map shows cells, whether people live in them or not.](images/14-after.png){fig-alt="Sumba with the kabupaten outlines. Many red patches across Sumba Timur and along the border of Sumba Tengah and Sumba Barat are still beyond the limit; thin green strips near the two eastern triangles, labelled Round 1: Pustu Pulupanjang and Round 2: Pustu, and a small one near Round 3: Pustu Hobajangi in the west, are the cells brought within reach."}
+
+## 6. Check: the last round from scratch
+
+Each round started from the output of the round before. If a step went wrong in one round, every round after it
+would carry the mistake. So build the last round again, from the start, the way Chapter 10 built `over_puskesmas`:
+
+1. **Extract by expression** on `pustu_limit` with the three chosen OSM ids, `"osm_id" IN (2264514255, 534610234,
+   2172833159)` for the dry season.
+2. **Merge vector layers**: `puskesmas_remote` and the chosen pustu with a remote puskesmas nearest; then
+   `puskesmas_other` and the others (none, in both seasons).
+3. **r.cost** from each, on `friction_dry`, and the **Raster calculator** of Chapter 10, section 2:
+   `min("time_other@1" - 3600, "time_remote@1" - 7200)`.
+4. **r.grow**, **Warp** and the people beyond, as in Chapter 10, sections 3 to 5.
+
+The result equals the output of round 3 in every one of its 2,469,165 cells, and the people beyond the limit are
+697.6213 both ways (ledger L119). The rainy season, with its three ids and `friction_wet`, is the same: equal in every
+cell, 4,642.9192 both ways. The rounds add up: 47.3 + 47.0 + 15.6 = 109.9 = 807.5 - 697.6 in the dry season, and
+93.9 + 75.5 + 59.5 = 228.9 = 4,871.8 - 4,642.9 in the rainy season.
+
+## Checkpoint
+
+You are ready for Chapter 15 when all of these are true:
+
+1. `round_dry_2_pustu` has 11 pustu, and round 2 chooses the `Puskesmas Pembantu` of Kota Waingapu, at 713.2.
+2. After three dry-season rounds, 697.6 people are beyond the puskesmas limit; after three rainy-season rounds,
+   4,642.9.
+3. The last round built from scratch equals the round's output in every cell.
+4. You can say why the three best of round 1, upgraded together, bring fewer people within reach than their counts
+   add up to.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Round 2 gives the same counts as round 1 | **Seconds past the limit now** still `over_puskesmas` | give the output raster of the pustu chosen in round 1 |
+| The chosen pustu is run again, and brings no one within reach | it was not left out of the next round | `AND "osm_id" <> ...` with its OSM id, not its name |
+| A rainy-season pustu leaves 0 people beyond | **Fill NoData cells** missing from the model | Chapter 13, section 3, step 2 |
+| The rainy-season check with Nggoa gives 807.5 | **Seconds past the limit now** is still the dry-season `over_puskesmas` | `over_puskesmas_wet` |
+
+## What comes next
+
+Part IV added facilities. Part V takes one away: Chapter 15 asks what happens when a building or the road to it is
+lost, as after an earthquake, who must go elsewhere, how much longer their trip becomes, and how many more people
+each remaining facility then serves.

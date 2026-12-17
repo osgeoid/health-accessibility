@@ -1,0 +1,314 @@
+---
+title: "Bab 10: Siapa yang tidak terjangkau"
+glance:
+  build: "`kecamatan_reach` dan `desa_reach` di `sumba.gpkg`: untuk setiap kecamatan dan desa, jumlah penduduknya dan berapa banyak di antara mereka yang tinggal di luar batas waktu ke puskesmas dan ke rumah sakit, pada musim kemarau dan musim hujan"
+  needs: "proyek `sumba.qgz` dari Bab 9, dengan `friction_dry.tif`, `friction_wet.tif`, `time_puskesmas.tif`, `time_hospital.tif` dan `time_hospital_wet.tif`; `sumba_population_2025` (Bab 4); `puskesmas`, `kecamatan`, `desa_population` dan `desa_points` di `sumba.gpkg`"
+  time: "sekitar 75 menit"
+  level: "menengah; Bab 1 sampai 9 sudah selesai"
+translated-from: 8729b40d69d9
+---
+
+# Bab 10: Siapa yang tidak terjangkau
+
+Bab 9 diakhiri dengan empat raster: waktu tempuh dari setiap sel di Sumba ke puskesmas terdekat dan ke rumah sakit
+terdekat, pada musim kemarau dan musim hujan. Bab 7 sampai 9 membaca waktu itu di titik desa, lalu menghitung seluruh
+desa sebagai terjangkau atau tidak. Bab ini menghitung penduduk di tempat mereka tinggal. Waktu tempuh ditumpangkan
+pada grid penduduk dari Bab 4, sel demi sel, lalu penduduk di luar setiap batas waktu dari Bab 1 dijumlahkan, per
+kecamatan dan per desa.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- memberi setiap puskesmas batas waktunya sendiri, 60 atau 120 menit menurut kelasnya, dengan satu **r.cost** untuk
+  setiap kelas dan `min()` di Raster calculator;
+- mengisi sel yang dibiarkan tanpa waktu tempuh oleh penghalang dengan **r.grow**, dan menjelaskan mengapa penduduk di
+  sana memerlukannya;
+- memindahkan satu raster ke grid raster lain dengan **Warp (reproject)**, dan menjelaskan mana dari keduanya yang
+  harus dipindahkan;
+- menghitung penduduk di luar batas waktu dengan Raster calculator dan **Zonal statistics**, per kecamatan dan desa;
+- membedakan rata-rata waktu tempuh yang dibobot dengan penduduk dari rata-rata sel, dan menjelaskan mana yang
+  menjawab pertanyaan;
+- memeriksa bahwa desa dan kecamatan berjumlah sama dengan pulau.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 9 dan buka `sumba/sumba.qgz`. Di `sumba/data` Anda memerlukan file
+`friction_dry.tif`, `friction_wet.tif`, `time_puskesmas.tif`, `time_hospital.tif` dan `time_hospital_wet.tif`
+(Bab 9) serta `sumba_population_2025.tif` (Bab 1), dan di `sumba.gpkg` layer `puskesmas`, `kecamatan`,
+`desa_population` (Bab 4) dan `desa_points` (Bab 7).
+
+## 1. Hitung penduduk, bukan titik desa
+
+Bab 9 menghitung sebuah desa sebagai berada lebih dari 2 jam dari rumah sakit pada musim hujan bila titiknya
+demikian: 39 desa dan 38.703 jiwa (ledger L85). Tetapi titik desa hanyalah satu tempat, sedangkan penduduk sebuah desa
+tinggal di banyak tempat. Bab 5 menemui masalah yang sama dengan garis lurus: titik desa dan sel grid penduduk
+berselisih 47.000 jiwa (ledger L51).
+
+Grid penduduk dari Bab 4, `sumba_population_2025`, memuat jumlah penduduk di setiap sel berukuran 3 detik busur,
+sekitar 92 m di Sumba (ledger L91). Jadi pertanyaannya menjadi: bagi penduduk setiap sel, apakah perjalanannya lebih
+lama daripada batas waktu? Tiga langkah menjawabnya. Beri setiap sel raster waktu tempuh selisih terhadap batas
+waktunya (bagian 2 dan 3). Pindahkan selisih itu ke grid penduduk (bagian 4). Jumlahkan penduduknya (bagian 5 dan 6).
+
+## 2. Satu batas waktu untuk setiap puskesmas
+
+Bab 1 menetapkan batas waktunya: 60 menit untuk puskesmas di daerah yang tidak terpencil, 120 menit di daerah yang
+*terpencil* atau *sangat terpencil*, dan 120 menit untuk rumah sakit (ledger L17). Kelas setiap puskesmas ada di
+field `karakteristik_wilayah`.
+
+`time_puskesmas` dari Bab 9 adalah waktu tempuh ke puskesmas terdekat, apa pun kelasnya. Itu belum cukup. Sebuah sel
+yang berjarak 70 menit dari puskesmas berkelas `Perdesaan` berada di luar batas 60 menitnya, tetapi jika ada
+puskesmas `Terpencil` sejauh 100 menit, sel itu masih di dalam batas 120 menit puskesmas tersebut. Tutorial ini
+membaca aturannya begini: **penduduk terjangkau bila ada puskesmas yang dapat dicapai dalam batas waktunya
+sendiri**. Untuk mengujinya, waktu tempuh ke setiap kelas diperlukan secara terpisah.
+
+1. **Processing Toolbox > Vector selection > Extract by expression** pada `puskesmas`, dengan
+
+   ```
+   "karakteristik_wilayah" IN ('Terpencil', 'Sangat Terpencil')
+   ```
+
+   disimpan ke `sumba.gpkg` sebagai `puskesmas_remote`: 40 puskesmas. Ulangi dengan `IN ('Perkotaan', 'Perdesaan')`,
+   disimpan sebagai `puskesmas_other`: 20 (ledger L88).
+2. **r.cost** seperti di Bab 9, dengan **Use the 'Knight's move'** dan **Keep null values** dicentang: **Unit cost
+   layer** `friction_dry`, **Start points** `puskesmas_remote`, disimpan sebagai `sumba/data/time_remote.tif`; lalu
+   **Start points** `puskesmas_other`, disimpan sebagai `time_other.tif`. Ulangi keduanya pada `friction_wet`,
+   disimpan sebagai `time_remote_wet.tif` dan `time_other_wet.tif`.
+3. **Raster calculator**, dengan `time_other` dan `time_remote` sebagai layer referensi:
+
+   ```
+   min("time_other@1" - 3600, "time_remote@1" - 7200)
+   ```
+
+   disimpan sebagai `sumba/data/over_puskesmas.tif`. Lakukan hal yang sama dengan dua raster `_wet`, disimpan sebagai
+   `over_puskesmas_wet.tif`.
+
+Waktu tempuhnya dalam detik. `"time_other@1" - 3600` menyatakan seberapa jauh sebuah sel melewati 60 menit dari
+`puskesmas_other` terdekat: di bawah 0, waktunya masih tersisa. `"time_remote@1" - 7200` sama halnya terhadap
+120 menit dari `puskesmas_remote` terdekat. `min()` mengambil yang lebih baik dari keduanya, sehingga sebuah sel
+berada di luar batas waktu hanya bila nilainya di atas 0 untuk keduanya. Skrip pemeriksaan membandingkan raster ini
+dengan perhitungan yang sama di Python: sama di setiap sel (ledger L88).
+
+Rumah sakit punya satu batas waktu. **Raster calculator** dengan `time_hospital`:
+
+```
+"time_hospital@1" - 7200
+```
+
+disimpan sebagai `over_hospital.tif`, dan dengan `time_hospital_wet` sebagai `over_hospital_wet.tif`. Pada musim
+kemarau, 101.537 dari 1.091.324 sel yang memiliki waktu tempuh berada di luar batas waktu puskesmas (ledger L88). Itu
+sel daratan, banyak di antaranya kosong. Penduduknya baru dihitung di bagian 5.
+
+## 3. Sel tanpa waktu tempuh
+
+Pada musim hujan, sungai tidak memiliki data di `friction_wet` (Bab 9), sehingga sel di atasnya tidak memiliki waktu
+tempuh. Pada kedua musim, hal yang sama berlaku untuk sel di pantai yang berupa laut pada grid 100 m. Sebagian sel itu
+berpenduduk menurut WorldPop: pada grid penduduk, 933 jiwa pada musim kemarau dan 14.258 jiwa pada musim hujan berada
+di sel tanpa waktu tempuh (ledger L89). Jika dibiarkan, mereka tidak terhitung terjangkau, tetapi juga tidak
+terhitung di luar jangkauan.
+
+**Processing Toolbox > GRASS > Raster (r.\*) > r.grow** mengisinya: **input raster layer** `over_puskesmas_wet`,
+**Radius of buffer in raster cells** `2.5`, **Metric** `euclidean`, kedua field **Value to write** dibiarkan
+kosong, **Expanded** disimpan sebagai `sumba/data/over_puskesmas_wet_grown.tif`. Setiap sel dalam jarak 2,5 sel dari sel yang bernilai mendapat nilai dari salah
+satu sel tersebut. Skrip pemeriksaan menemukan bahwa 42.594 sel baru masing-masing memuat nilai dari sel yang memiliki
+waktu tempuh paling jauh 2 sel darinya, dan tidak ada sel yang sudah memiliki waktu tempuh yang berubah (ledger L89).
+Jalankan **r.grow** pada keempat raster `over_`.
+
+Mengapa 2,5? Pada grid penduduk, radius 1,5 menyisakan 1.061 jiwa tanpa waktu tempuh pada musim hujan; 2,5 menyisakan
+432, dan 3,5 menyisakan 426 (ledger L89). Setelah 2,5, angkanya nyaris tidak bergerak, dan radius yang lebih besar
+hanya menyebarkan waktu tempuh lebih jauh dari tempat waktu itu diukur.
+
+Sebagian besar penduduk yang masih tanpa waktu tempuh ada di Praisalura: 409 dari 423 pada musim kemarau, di pulau
+kecilnya yang dikelilingi laut (Bab 8). Sisanya berada di sel di luar semua desa (ledger L92). Dalam hitungan di bawah
+mereka tetap tercatat sebagai **tanpa waktu tempuh**, bukan terjangkau, bukan pula tidak terjangkau.
+
+## 4. Bawa waktu tempuh ke penduduk
+
+Kedua grid itu tidak sama: waktu tempuh berada pada sel 100 m di EPSG:9490, penduduk pada sel 3 detik busur di
+EPSG:4326. Salah satunya harus dipindahkan ke yang lain, dan yang dipindahkan harus waktu tempuhnya.
+
+Penduduk sebuah sel adalah hitungan. **Warp (reproject)** melakukan resampling nilai; tool ini tidak menjumlahkan
+hitungan. Jika `sumba_population_2025` di-warp ke grid 100 m milik waktu tempuh, pulau ini berpenduduk 774.296 jiwa
+dengan **Average** dan 695.748 jiwa dengan **Nearest Neighbour**, dibandingkan 825.476 jiwa pada gridnya sendiri
+(ledger L90). Sebaliknya, waktu tempuh adalah nilai di suatu tempat: dengan **Nearest Neighbour**, setiap sel penduduk
+mengambil waktu tempuh sel 100 m yang berada di bawah titik tengahnya, dan tidak ada penduduk yang hilang.
+
+**Processing Toolbox > GDAL > Raster projections > Warp (reproject)**:
+
+- **Input layer** `over_puskesmas_grown`, **Target CRS** `EPSG:4326`, **Resampling method to use** **Nearest Neighbour**;
+- **Output file resolution in target georeferenced units** `0.00083333333`, ukuran sel
+  `sumba_population_2025` (lihat **Layer Properties > Information**);
+- **Georeferenced extents of output file to be created**: **Calculate from Layer > sumba_population_2025**;
+- **Reprojected** disimpan sebagai `sumba/data/over_puskesmas_grown_4326.tif`.
+
+![Warp (reproject) untuk over_puskesmas_grown: EPSG:4326, Nearest Neighbour, dan extent grid penduduk. Kotaknya menampilkan resolusi yang dibulatkan menjadi 0.000833; nilai di dalamnya 0.00083333333.](images/10-warp.png){fig-alt="Dialog Warp (reproject). Grup Advanced Parameters yang terbuka di bagian atas memuat extent 118.899999804,120.900832130,-10.399999622,-9.199999627 dalam EPSG:4326; di bawahnya input over_puskesmas_grown dalam EPSG:9490, target CRS EPSG:4326, resampling Nearest Neighbour dan resolusi output 0.000833."}
+
+Lakukan hal yang sama untuk tiga raster `_grown` lainnya. Setiap hasilnya berukuran 2.401 kali 1.440 sel, ukuran
+`sumba_population_2025`, dengan sudut-sudut yang sama (ledger L90): bandingkan keduanya di **Layer Properties >
+Information**.
+
+## 5. Penduduk di luar batas waktu
+
+**Raster calculator**, dengan `sumba_population_2025` dan `over_puskesmas_grown_4326` sebagai layer referensi:
+
+```
+"sumba_population_2025@1" * ("over_puskesmas_grown_4326@1" > 0)
+```
+
+Biarkan **Output CRS** kosong, atau isi dengan EPSG:4326, dan simpan sebagai `sumba/data/people_over_puskesmas.tif`.
+Perbandingan itu bernilai 1 di sel yang berada di luar batas waktu dan 0 di sel yang berada di dalamnya, sehingga
+hasilnya adalah penduduk di luar batas waktu, sel demi sel. Sel tanpa waktu tempuh tetap tanpa data. Lakukan hal yang
+sama dengan tiga raster lainnya, disimpan sebagai `people_over_puskesmas_wet.tif`, `people_over_hospital.tif` dan
+`people_over_hospital_wet.tif`.
+
+**Output CRS** itu penting. Jika diisi EPSG:9490, kalkulator membuat grid baru berukuran 2.401 kali 1.465 sel sekitar
+92 m, melakukan resampling kedua layer ke grid itu, dan penduduk di luar batas waktu puskesmas menjadi 821,0, bukan
+807,5 (ledger L91). Pada grid penduduk, setiap orang dihitung satu kali.
+
+**Raster analysis > Raster layer statistics** pada setiap hasil memberikan jumlahnya:
+
+| Penduduk pada grid penduduk | Musim kemarau | Musim hujan |
+|---|---|---|
+| di luar batas waktu puskesmas, 60 atau 120 menit | 808 (0,10%) | 4.872 (0,59%) |
+| lebih dari 2 jam dari rumah sakit | 1.992 (0,24%) | 15.376 (1,86%) |
+| tanpa waktu tempuh (Praisalura dan tepi laut) | 423 | 432 |
+
+Persentasenya terhadap 825.476 jiwa pada grid (ledger L92). Total itu sedikit lebih besar daripada 824.807 jiwa di
+Bab 4, yang hanya menghitung sel yang titik tengahnya berada di dalam kabupaten (ledger L13): 668 jiwa tinggal di sel
+sepanjang pantai yang titik tengahnya berada di laut.
+
+## 6. Per kecamatan dan per desa
+
+**Raster analysis > Zonal statistics**, dengan Statistics to calculate hanya **Sum**, dijalankan lima kali,
+masing-masing pada hasil sebelumnya:
+
+| Urutan | Input layer | Raster layer | Output column prefix |
+|---|---|---|---|
+| 1 | `kecamatan` | `sumba_population_2025` | `pop_` |
+| 2 | hasil 1 | `people_over_puskesmas` | `out_pk_` |
+| 3 | hasil 2 | `people_over_puskesmas_wet` | `out_pk_wet_` |
+| 4 | hasil 3 | `people_over_hospital` | `out_rs_` |
+| 5 | hasil 4 | `people_over_hospital_wet` | `out_rs_wet_` |
+
+Pada urutan kelima, simpan **Zonal Statistics** ke `sumba.gpkg` sebagai `kecamatan_reach`. Ulangi urutan 2 sampai 5
+pada `desa_population`, yang memuat penduduknya di `wp_sum` sejak Bab 4, dan simpan yang terakhir sebagai
+`desa_reach`. Buka tabel atribut `kecamatan_reach` dan urutkan menurut `out_rs_wet_sum`, dari yang terbesar:
+
+![kecamatan_reach diurutkan menurut penduduk yang tinggal lebih dari 2 jam dari rumah sakit pada musim hujan.](images/10-table.png){fig-alt="Tabel atribut kecamatan_reach diurutkan menurut out_rs_wet_sum, dari yang terbesar. Kolomnya kecamatan, kabupaten, pop_sum, out_pk_sum, out_pk_wet_sum, out_rs_sum dan out_rs_wet_sum; Pinu Pahar ada di baris pertama."}
+
+Pada musim hujan, 30 dari 45 kecamatan memiliki 1 jiwa atau lebih yang tinggal lebih dari 2 jam dari rumah sakit,
+tetapi sebagian besar dari mereka tinggal di beberapa kecamatan di Sumba Timur (ledger L93):
+
+| Kecamatan | Penduduk | Lebih dari 2 jam dari rumah sakit, musim hujan | Persentase |
+|---|---|---|---|
+| Pinu Pahar | 6.720 | 4.500 | 67,0% |
+| Tabundung | 9.397 | 2.865 | 30,5% |
+| Pahunga Lodu | 13.584 | 1.092 | 8,0% |
+| Kambata Mapambuhang | 4.043 | 919 | 22,7% |
+| Rindi | 9.834 | 874 | 8,9% |
+
+Kelima kecamatan ini memuat 10.250 dari 15.341 jiwa di dalam kecamatan yang tinggal lebih dari 2 jam dari rumah
+sakit. Untuk puskesmas pada musim hujan, yang terbanyak lagi-lagi di Pinu Pahar, 916 jiwa (13,6%), lalu Kambata
+Mapambuhang, 640 (15,8%), dan Matawai La Pawu, 528 (9,3%). Pada musim kemarau, penduduk di luar batas waktu puskesmas
+tersebar di 17 kecamatan, tidak ada yang lebih dari 128 jiwa (Matawai La Pawu, 2,2%).
+
+Untuk memetakan persentasenya, buka **Symbology** dari `kecamatan_reach`, pilih **Graduated**, dan untuk **Value**
+klik **ε** lalu ketik `100 * "out_rs_wet_sum" / "pop_sum"`. Atur kelasnya secara manual: di bawah 1, 1 sampai 5,
+5 sampai 20, 20 sampai 50, dan di atas 50.
+
+![Persentase penduduk setiap kecamatan yang tinggal lebih dari 2 jam dari rumah sakit pada musim hujan.](images/10-kecamatan.png){fig-alt="Peta 45 kecamatan di Sumba. Seluruh bagian barat dan sebagian besar bagian utara berwarna pucat, di bawah 1 persen. Bagian tenggara lebih gelap, dari 1 sampai 50 persen, dan satu kecamatan di pantai selatan berada di kelas paling gelap, di atas 50 persen."}
+
+Desa menunjukkan letaknya di dalam kecamatan. Di `desa_reach`, 109 desa memiliki 1 jiwa atau lebih yang tinggal lebih
+dari 2 jam dari rumah sakit pada musim hujan, dibandingkan 61 desa pada musim kemarau. Yang terbanyak ada di dua desa
+di Pinu Pahar: Tawui, 1.736 dari 1.738 penduduknya, dan Wahang, seluruh 1.320 penduduknya. Lalu Waikanabu di
+Tabundung, 1.125 dari 1.234 (91,1%) (ledger L94).
+
+![Pinu Pahar, di tengah, dan tetangganya: sel berpenduduk dalam jarak 2 jam dari rumah sakit pada musim hujan (abu-abu) dan di luarnya (merah), dengan jalan, sungai dan batas kecamatan.](images/10-cells.png){fig-alt="Tampilan dekat pantai selatan Sumba Timur dengan batas kecamatan berwarna hitam. Sel penduduk berwarna merah berjajar di sepanjang sungai dan pantai di barat daya tampilan; sel abu-abu, dalam jarak 2 jam, berada di sepanjang jalan di timur."}
+
+## 7. Rata-rata perjalanan, dibobot dengan penduduk
+
+**Zonal statistics** dengan **Mean** pada `time_puskesmas` memberikan rata-rata dari semua sel di sebuah kecamatan:
+dari seluruh daratannya, berpenduduk atau tidak. Pertanyaannya tentang penduduk. Bobotlah setiap sel dengan
+penduduknya:
+
+1. Warp `time_puskesmas` ke grid penduduk seperti di bagian 4, disimpan sebagai `time_puskesmas_4326.tif`.
+2. **Raster calculator**: `"sumba_population_2025@1" * "time_puskesmas_4326@1" / 60`, penduduk setiap sel dikali
+   menitnya, disimpan sebagai `people_x_time.tif`.
+3. **Zonal statistics** (Sum) dari `people_x_time` pada `kecamatan_reach`, prefiks `pt_`, lalu di **Field Calculator**
+   `"pt_sum" / "pop_sum"`: rata-rata waktu tempuh penduduk, dalam menit.
+
+Untuk seluruh pulau, rata-rata perjalanan ke puskesmas terdekat pada musim kemarau adalah 11,8 menit bila dibobot
+dengan penduduk. Rata-rata sel yang berpenduduk adalah 17,5, dan rata-rata semua sel daratan 100 m adalah 49,9
+(ledger L96). Di setiap kecamatan dari 45 kecamatan, rata-rata yang dibobot dengan penduduk lebih kecil daripada
+rata-rata sel. Selisih terbesar ada di Kota Waingapu: 4,2 menit untuk penduduknya, 49,6 untuk daratannya. Rata-rata
+tertinggi untuk penduduk adalah milik Pinu Pahar, 43,6 menit.
+
+## 8. Dibandingkan dengan titik desa
+
+Batas waktu yang sama dibaca di titik desa, pada raster `over_` dari bagian 2 sebelum **r.grow**, seperti Bab 9
+membacanya, dengan menghitung setiap desa secara utuh:
+
+| Di luar batas waktu | Titik desa: desa, penduduk | Sel: penduduk |
+|---|---|---|
+| puskesmas, musim kemarau | 3 desa, 2.961 | 808 |
+| puskesmas, musim hujan | 10 desa, 8.215 | 4.872 |
+| rumah sakit, musim kemarau | 13 desa, 11.738 | 1.992 |
+| rumah sakit, musim hujan | 39 desa, 38.703 | 15.376 |
+
+Titik desa menghitung penduduk 1,7 sampai 5,9 kali lebih banyak (ledger L95). Ada dua hal yang berbeda. Desa yang
+titiknya di luar batas waktu tetap memiliki penduduk di dekat jalan, di dalam batas itu: Bab 5 melihat bahwa sebuah
+titik bisa terletak jauh dari tempat bangunan berada. Dan desa yang titiknya di dalam batas waktu bisa memiliki
+sedikit penduduk di luarnya: pada musim kemarau, 61 desa memiliki penduduk yang tinggal lebih dari 2 jam dari rumah
+sakit, tetapi hanya 13 titik desa yang demikian.
+
+Permenkes 19/2024 bertanya tentang desa terjauh, jadi untuk pertanyaan itu titik desalah satuannya (Bab 5). Untuk
+menyatakan berapa banyak penduduk yang tidak terjangkau, hitunglah selnya.
+
+## 9. Pemeriksaan: bagian-bagiannya berjumlah sama dengan pulau
+
+Setiap orang pada grid berada di satu tempat: di luar batas waktu, di dalamnya, atau tanpa waktu tempuh. Untuk
+masing-masing dari keempat raster, ketiganya berjumlah 825.475,6, total grid (ledger L92).
+
+Lalu zonanya. Buka **View > Panels > Statistics**, pilih `kecamatan_reach` dan field `pop_sum`, lalu baca **Sum**:
+824.807,2, sama dengan kabupaten di Bab 4 (ledger L13). Lakukan hal yang sama dengan `wp_sum` dari `desa_reach`:
+jumlahnya sama lagi. Untuk setiap kecamatan, desa-desanya berjumlah tepat sama dengannya: selisih terbesar, untuk
+penduduk dan untuk penduduk di luar batas waktu puskesmas, adalah 0,0000 (ledger L97).
+
+Penduduk di luar setiap batas waktu, dijumlahkan atas 45 kecamatan, dibandingkan dengan seluruh grid:
+
+| Di luar batas waktu | Jumlah atas kecamatan | Seluruh grid |
+|---|---|---|
+| puskesmas, musim kemarau | 805,0 | 807,5 |
+| puskesmas, musim hujan | 4.857,3 | 4.871,8 |
+| rumah sakit, musim kemarau | 1.988,7 | 1.991,9 |
+| rumah sakit, musim hujan | 15.341,3 | 15.375,7 |
+
+Kecamatan selalu memuat jumlah yang sedikit lebih kecil. **Zonal statistics** menghitung sebuah sel dalam poligon bila titik
+tengah sel itu berada di dalamnya, dan 668 jiwa dari bagian 5 tinggal di sel yang titik tengahnya berada di laut.
+Jadi kecamatan berjumlah sama dengan pulau, dan pulau adalah grid tanpa tepi pantainya.
+
+## Checkpoint
+
+Anda siap untuk Bab 11 bila semua ini benar:
+
+1. `puskesmas_remote` memuat 40 puskesmas dan `puskesmas_other` 20.
+2. Keempat raster `_grown_4326` berukuran 2.401 kali 1.440 sel, ukuran `sumba_population_2025`.
+3. `people_over_hospital_wet` berjumlah 15.376 jiwa, dan `people_over_puskesmas` 808.
+4. `kecamatan_reach` memiliki 45 baris yang `pop_sum`-nya berjumlah 824.807, dengan Pinu Pahar di urutan pertama
+   menurut `out_rs_wet_sum`.
+5. Anda dapat menjelaskan mengapa titik desa menghitung lebih banyak penduduk yang tinggal lebih dari 2 jam dari rumah
+   sakit daripada sel.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| **Extract by expression** tidak menyisakan satu puskesmas pun | kelasnya ditulis dengan cara lain, termasuk huruf besarnya | salin nilainya dari tabel atribut, seperti di Bab 1 |
+| Ribuan penduduk tanpa waktu tempuh pada musim hujan | **r.grow** terlewat | jalankan **r.grow** dengan radius 2.5 pada setiap raster `over_` |
+| Raster hasil warp tidak berukuran 2.401 kali 1.440 sel | extent atau resolusinya diserahkan kepada tool | **Calculate from Layer > sumba_population_2025**, resolusi 0.00083333333 |
+| Jumlah `people_over_` sedikit meleset, dan selnya tidak sejajar dengan penduduk | **Output CRS** di Raster calculator diisi EPSG:9490 | biarkan **Output CRS** kosong atau isi dengan EPSG:4326 |
+| Kecamatan berjumlah lebih kecil daripada grid | sel yang titik tengahnya berada di laut | memang demikian: 668 jiwa (bagian 9) |
+| Log GRASS menampilkan `ERROR 6: ... SetColorTable() only supported for Byte or UInt16 bands` | sama seperti di Bab 8 | abaikan: rasternya tetap ditulis |
+
+## Selanjutnya
+
+Setiap angka di bab ini bertumpu pada pilihan: kecepatan dari Bab 6, berjalan kaki menurut Tobler, skenario musim
+hujan dari Bab 9, letak setiap fasilitas. Bab 11 bertanya seberapa yakin hitungan-hitungan itu. Bab itu menjalankan
+ulang rangkaiannya dengan kecepatan lain dan titik fasilitas lain, dan mendapatkan total bab ini dengan tiga cara:
+dengan agregat, fungsi overlay, dan virtual layer.

@@ -1,0 +1,297 @@
+---
+title: "Bab 13: Rangkaian sebagai satu model"
+glance:
+  build: "`pustu_upgrade.model3`, sebuah model delapan langkah dari satu lokasi kandidat sampai penduduk yang masih di luar batas waktu puskesmas, pemeriksaannya terhadap Bab 10, dan `pustu_results`: 39 pustu dari OpenStreetMap, masing-masing dengan jumlah penduduk yang masih di luar batas waktu jika hanya pustu itu yang menjadi puskesmas"
+  needs: "proyek `sumba.qgz` dari Bab 10, dengan `friction_dry.tif` (Bab 9), `over_puskesmas.tif`, `puskesmas_remote`, dan `puskesmas_other` (Bab 10), `osm_health` (Bab 2), dan `sumba_population_2025` (Bab 4)"
+  time: "sekitar 90 menit, sekitar 17 menit di antaranya untuk QGIS menjalankan model 39 kali"
+  level: "menengah; Bab 1 sampai 10 sudah selesai"
+translated-from: e7ac21c48009
+---
+
+# Bab 13: Rangkaian sebagai satu model
+
+Bagian III menghitung penduduk yang tidak terjangkau. Bagian IV bertanya di mana satu puskesmas tambahan paling
+membantu. Kandidatnya adalah pustu (*puskesmas pembantu*) yang dipetakan di OpenStreetMap, dan perubahan yang diuji
+adalah menjadikan salah satunya puskesmas. Itu pilihan tutorial ini, bukan rencana pemerintah daerah mana pun.
+
+Menguji satu pustu berarti memakai lagi tool dari Bab 10: **r.cost**, **Raster calculator**, **r.grow**, **Warp**,
+**Raster calculator**, dan **Raster layer statistics**. Untuk 39 pustu, itu berarti 234 kali proses tool.
+**Model Designer** (perancang model) menggabungkan tool-tool itu sekali saja menjadi sebuah model, yang kemudian
+berjalan seperti tool lain, dan **Iterate over this layer** menjalankannya sekali untuk setiap fitur sebuah layer.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- membuka **Model Designer**, menambahkan input model, dan menambahkan tool dari panel **Toolbox**-nya;
+- mengisi setiap langkah dari **Model Input**, **Algorithm Output**, atau **Pre-calculated Value**;
+- menjadikan hasil sebuah langkah sebagai output model, dan membiarkan yang lain sementara;
+- menjalankan model, dan menjalankannya sekali untuk setiap fitur sebuah layer dengan **Iterate over this layer**;
+- menggabungkan hasil semua proses menjadi satu layer;
+- memeriksa model pada kasus yang jawabannya sudah diketahui, dan terhadap langkah-langkah yang sama yang dijalankan
+  satu per satu.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 10 dan buka `sumba/sumba.qgz`. Di `sumba/data` Anda memerlukan file
+`friction_dry.tif` (Bab 9) dan `over_puskesmas.tif` (Bab 10, sebelum **r.grow**); di `sumba.gpkg` layer `puskesmas`,
+`puskesmas_remote`, dan `puskesmas_other` (Bab 10); serta layer `osm_health` (Bab 2) dan `sumba_population_2025`
+(Bab 4).
+
+## 1. Para kandidat
+
+**Processing Toolbox > Vector selection > Extract by expression**, **Input layer** `osm_health`, **Expression**:
+
+```
+regexp_match(lower("name"), 'pustu|pembantu')
+```
+
+disimpan ke `sumba.gpkg` sebagai `pustu`: 39 fitur (ledger L112). Di antaranya ada `Pustu Kawatu`,
+`PUSKESMAS PEMBANTU TOTOK`, lima yang hanya bernama `Pustu`, dan tiga yang hanya bernama `Puskesmas Pembantu`. Tidak
+satu pun termasuk puskesmas: ekspresi Bab 2 melewatkan setiap nama yang memuat `pembantu` (ledger L26). Nama dengan
+*polindes* atau *poskesdes* tidak disertakan di sini; bab ini hanya menguji pustu.
+
+OpenStreetMap hanya memuat pustu yang sudah dipetakan seseorang. Berapa jumlah pustu di Sumba tidak ada dalam data
+tutorial ini, jadi 39 pustu itu adalah pustu yang dapat kita tempatkan, bukan semua pustu yang ada.
+
+Bab 2 menemukan puskesmas yang dipetakan dua kali. Cari hal yang sama di sini: **Vector general > Join attributes by
+nearest** dengan `pustu` sebagai **Input layer** sekaligus **Input layer 2**, **Layer 2 fields to copy** `osm_id` dan
+`name`, **Joined field prefix** `near_`, **Maximum nearest neighbors** 1, dan **Maximum distance** 50 meter. Tool ini
+tidak mencocokkan setiap fitur dengan dirinya sendiri, jadi baris yang memiliki `near_name` memiliki pustu lain dalam
+jarak 50 m. Ada empat pasang (ledger L112):
+
+- `Pustu Pr.Kareha` dua kali, berjarak 11 m, dan `Pustu Kadahang` dua kali, berjarak 7 m;
+- `Pustu Makamenggit` dan sebuah `Pustu` yang berjarak 1 m;
+- `Pustu Weekarou` dan `Pustu BTN Wee Karou`, berjarak 26 m.
+
+Pertahankan ke-39 pustu. Setiap pasangan seharusnya menghasilkan jawaban yang sama, atau hampir sama: sebuah
+pemeriksaan kecil yang didapat tanpa usaha tambahan.
+
+### Batas waktu sebuah pustu
+
+Puskesmas memiliki batas waktu 60 atau 120 menit menurut kelas wilayahnya, `karakteristik_wilayah` (Bab 10). Pustu
+tidak memiliki kelas. Tutorial ini memberi setiap pustu kelas puskesmas terdekat: **Join attributes by nearest**,
+**Input layer** `pustu`, **Input layer 2** `puskesmas`, **Layer 2 fields to copy** `nama` dan
+`karakteristik_wilayah`, **Joined field prefix** `pk_`, **Maximum nearest neighbors** 1, disimpan sebagai
+`pustu_limit`. Field `distance` memuat jarak dalam meter ke puskesmas itu: median 5.043 m, dari 285 m (`Pustu Kori`,
+di samping puskesmas Kori) sampai 11.841 m (ledger L112).
+
+Lalu, seperti di Bab 10, **Extract by expression** pada `pustu_limit`:
+
+```
+"pk_karakteristik_wilayah" IN ('Terpencil', 'Sangat Terpencil')
+```
+
+disimpan sebagai `pustu_remote`: 27 pustu, yang mendapat 120 menit. Dengan `IN ('Perkotaan', 'Perdesaan')`, disimpan
+sebagai `pustu_other`: 12 pustu, yang mendapat 60 menit (ledger L112).
+
+![39 pustu dari OpenStreetMap (segitiga) dan 60 puskesmas (lingkaran).](images/13-pustu.png){fig-alt="Peta Sumba dengan garis batas keempat kabupaten. Lingkaran biru menandai puskesmas dan segitiga merah menandai pustu, yang tersebar di seluruh pulau di antara puskesmas."}
+
+## 2. Apa yang diubah oleh satu puskesmas tambahan
+
+Bab 10 membuat `over_puskesmas` dengan
+
+```
+min("time_other@1" - 3600, "time_remote@1" - 7200)
+```
+
+dengan `time_remote` sebagai waktu dari setiap sel ke puskesmas terpencil terdekat. Pustu yang dijadikan puskesmas
+terpencil bergabung ke kelompok itu, dan waktu ke anggota terdekat kelompok itu menjadi yang lebih kecil antara waktu
+lama dan waktu ke puskesmas baru. Jadi detik baru yang melewati batas waktu adalah
+
+```
+min("over_puskesmas@1", "time_candidate@1" - 7200)
+```
+
+dengan `time_candidate` sebagai hasil **r.cost** dari kandidat itu saja. Satu kali **r.cost** sudah cukup, karena
+bagian lain pulau sudah tercakup di `over_puskesmas`. Pustu dari `pustu_other` mendapat `- 3600` sebagai pengganti
+`- 7200`. Selebihnya mengulang Bab 10: **r.grow** sebesar 2,5 sel, **Warp** ke grid penduduk, penduduk di sel yang
+bernilai di atas 0, dan jumlahnya.
+
+Ada satu celah yang harus diisi dulu. Di tempat kandidat sama sekali tidak dapat dicapai, `time_candidate` tidak
+bernilai, dan di Raster calculator, sel yang tidak bernilai pada salah satu layer menghasilkan sel tanpa nilai:
+penduduk di sana akan hilang dari hitungan. Pada musim kemarau, setiap pustu menjangkau sel yang sama dengan
+puskesmas, sehingga hal ini tidak berpengaruh. Pada musim hujan, sungai yang tidak bisa diseberangi dari Bab 9 memotong
+pulau menjadi beberapa bagian, dan sebuah pustu hanya menjangkau bagiannya sendiri. **Fill NoData cells** memberi
+sel-sel itu waktu yang jauh melampaui batas waktu mana pun, sehingga `min()` mempertahankan nilai lama di sana
+(ledger L113).
+
+## 3. Membangun model
+
+**Processing > Model Designer…** membuka model kosong. Di panel **Model Properties**, ketik **Name** `pustu_upgrade`
+dan **Group** `sumba`.
+
+**Input.** Dari panel **Inputs**, seret masing-masing input berikut ke kanvas, lalu isi dialognya:
+
+| Input | Deskripsi | Pengaturan |
+|---|---|---|
+| **Vector Features** | `Candidate` | **Geometry type** Point |
+| **Raster Layer** | `Friction` | |
+| **Raster Layer** | `Seconds past the limit now` | |
+| **Number** | `Limit for the candidate, seconds` | **Number type** Integer, **Default value** 7200 |
+| **Raster Layer** | `Population` | |
+
+Model menamai setiap input menurut deskripsinya: dalam huruf kecil, tanpa koma, dan dengan garis bawah untuk setiap
+spasi (ledger L113). Input Number menjadi `limit_for_the_candidate_seconds`, dan langkah-langkah di bawah dapat
+memakai nilainya sebagai variabel `@limit_for_the_candidate_seconds`.
+
+**Langkah.** Dari panel **Toolbox** (tab di samping **Inputs**), seret setiap tool ke kanvas. Di dialognya, setiap
+pengaturan memiliki tombol di sebelah kirinya yang menunjukkan asal nilainya: **Value**, diketik seperti di dialog
+mana pun; **Model Input**; **Algorithm Output**, hasil langkah sebelumnya; atau **Pre-calculated Value**, ekspresi yang
+dihitung model sebelum langkah itu berjalan. Ketik **Description** di bagian atas persis seperti yang diberikan di
+sini, karena model menamai variabelnya menurut deskripsi itu. Biarkan setiap output kosong kecuali namanya diberikan:
+output yang kosong bersifat sementara dan hanya ada selama model berjalan, sedangkan sebuah nama (di kotak bertuliskan
+**[Enter name if this is a final result]**) menjadikannya output model.
+
+1. **r.cost**, deskripsi `r.cost from the candidate`: **Unit cost layer** diisi **Model Input** `Friction`; **Start
+   points** `Candidate`; centang **Use the 'Knight's move'** dan **Keep null values in output raster layer**.
+2. **Fill NoData cells** (**Raster tools**): **Raster input** diisi **Cumulative cost** dari `r.cost from the
+   candidate`; **Fill value** 100000000, dalam detik, sekitar tiga tahun.
+3. **Raster calculator** (**Raster analysis**), deskripsi `Seconds past the limit with the candidate`. Di Model
+   Designer, tool ini menamai layernya `A`, `B`, `C` sesuai urutan **Input layers** (ledger L113). **Input layers**:
+   `Seconds past the limit now`, lalu **Output raster** dari `Fill NoData cells`. **Expression**: sebuah
+   **Pre-calculated Value**,
+
+   ```
+   'min("A@1", "B@1" - ' || @limit_for_the_candidate_seconds || ')'
+   ```
+
+   yang menyambung potongan-potongan teks di sekitar nilai input Number: dengan 7200, hasilnya
+   `min("A@1", "B@1" - 7200)`. **Calculated**: `Seconds past the limit with the candidate`, sebuah output model.
+4. **r.grow**, deskripsi `r.grow 2.5 cells`: **input raster layer** diisi **Calculated** dari langkah 3; **Radius of
+   buffer in raster cells** 2.5; **Metric** euclidean.
+5. **Warp (reproject)**, deskripsi `Warp onto the population grid`: **Input layer** diisi **Expanded** dari langkah 4;
+   **Target CRS** EPSG:4326; **Resampling method to use** **Nearest Neighbour**; **Output file resolution in target
+   georeferenced units** 0.00083333333; **Georeferenced extents of output file to be created** diisi **Model Input**
+   `Population`; **CRS of the target raster extent** EPSG:4326.
+6. **Raster calculator**, deskripsi `People beyond the limit`: **Input layers** `Population`, lalu **Reprojected** dari
+   langkah 5; **Expression** `"A@1" * ("B@1" > 0)`; **Output CRS** EPSG:4326 (ledger L91).
+7. **Raster layer statistics**: **Input layer** diisi **Calculated** dari langkah 6. Biarkan deskripsinya `Raster layer
+   statistics`.
+8. **Field calculator**, deskripsi `Write the count into the candidate`: **Input layer** `Candidate`; **Field
+   name** `beyond`; **Result field type** Decimal (double); **Result field length** 12; **Result field precision** 1;
+   **Formula** sebuah **Pre-calculated Value**, `@Raster_layer_statistics_SUM`; **Calculated**: `Candidate with the
+   people beyond`, sebuah output model.
+
+Setiap hasil sebuah langkah adalah variabel model, yang dinamai menurut deskripsi langkah dan hasilnya:
+`Raster layer statistics` dan **Sum**-nya menjadi `@Raster_layer_statistics_SUM` (ledger L113). Model menghitung
+sendiri **Pre-calculated Value**, sehingga model mengenal variabel itu. **Formula** yang diketik sebagai **Value**
+biasa diteruskan ke **Field calculator** apa adanya, dan Field calculator tidak mengenal variabel model: `beyond`
+menjadi NULL (ledger L113).
+
+![Model di Model Designer: lima input di bagian atas, lalu r.cost, Fill NoData cells, dua Raster calculator, r.grow, Warp, Raster layer statistics, dan Field calculator, dengan dua output.](images/13-model.png){fig-alt="Jendela Model Designer. Lima kotak input kuning berjajar di bagian atas: Candidate, Friction, Seconds past the limit now, Limit for the candidate, seconds, dan Population. Di bawahnya langkah-langkah tersusun menurun di kanvas: r.cost from the candidate, Fill NoData cells, Seconds past the limit with the candidate, r.grow 2.5 cells, Warp onto the population grid, People beyond the limit, Raster layer statistics, dan Write the count into the candidate, dihubungkan dengan garis dari setiap Out ke In berikutnya. Dua kotak hijau adalah output model. Di kiri, panel Inputs dan Model Properties dengan Name pustu_upgrade dan Group sumba."}
+
+Model ini memiliki delapan langkah, lima input, dan dua output (ledger L113). **Save Model** sebagai
+`sumba/pustu_upgrade.model3`. Agar model tersedia di **Processing Toolbox**, pakai tombol **Models** di toolbox >
+**Add Model to Toolbox…**; dari perancang model, **Run Model…** juga dapat menjalankannya.
+
+## 4. Periksa dulu: puskesmas yang sudah ada
+
+Sebelum memercayakan pustu kepada model, beri model sebuah kandidat yang jawabannya sudah diketahui: puskesmas yang
+sudah tercakup di `over_puskesmas`. Menambahkannya tidak mengubah apa pun, jadi model harus memberi hitungan Bab 10.
+
+**Extract by expression** pada `puskesmas_remote` dengan `"nama" = 'NGGOA'`, dibiarkan sebagai layer sementara. Lalu
+**Run Model…**:
+
+- **Candidate** layer itu; **Friction** `friction_dry`; **Seconds past the limit now** `over_puskesmas`;
+  **Limit for the candidate, seconds** 7200; **Population** `sumba_population_2025`;
+- **Seconds past the limit with the candidate** disimpan sebagai `sumba/data/over_check.tif`, dan **Candidate with the
+  people beyond** sebagai `sumba/data/result_check.gpkg`.
+
+`beyond` bernilai 807,5, yaitu penduduk di luar batas waktu puskesmas pada musim kemarau di Bab 10, dan `over_check`
+sama dengan `over_puskesmas` di setiap selnya, sebanyak 2.469.165 sel (ledger L114). Model melakukan apa yang
+dilakukan langkah-langkah itu.
+
+## 5. Setiap pustu
+
+**Run Model…** lagi, dengan **Candidate** `pustu_remote` dan **Limit for the candidate, seconds** 7200. Di sebelah
+kanan **Candidate** ada tombol dengan panah hijau: **Iterate over this layer, creating a separate output for every
+feature in the layer**. Aktifkan tombol itu. Simpan kedua output sebagai `sumba/data/over_remote.tif` dan
+`sumba/data/result_remote.gpkg`.
+
+![Dialog model, dengan pustu_remote sebagai kandidat dan tombol iterasi aktif.](images/13-run.png){fig-alt="Dialog model. Candidate adalah pustu_remote, dan tombol dengan panah hijau di sebelah kanannya dalam keadaan ditekan. Di bawahnya: Friction friction_dry, Limit for the candidate, seconds 7200, Seconds past the limit now over_puskesmas, Population sumba_population_2025, lalu kedua output, Seconds past the limit with the candidate dan Candidate with the people beyond, keduanya masih sementara."}
+
+QGIS menjalankan model sekali untuk setiap fitur dari 27 fitur, dan menomori output mulai dari 0:
+`result_remote_0.gpkg` sampai `result_remote_26.gpkg` (ledger L115). Lalu jalankan sekali lagi dengan **Candidate**
+`pustu_other`, **Limit** 3600, dan output `over_other.tif` dan `result_other.gpkg`: 12 file lagi. Di komputer yang
+dipakai untuk pemeriksaan, setiap proses memakan waktu sekitar 25 detik, 17 menit untuk ke-39 pustu (ledger L115).
+
+**Vector general > Merge vector layers**, dengan ke-39 file `result_` sebagai **Input layers** dan **Destination CRS**
+EPSG:9490, lalu **Vector table > Drop field(s)** `fid` (Bab 12: setiap file menomori fiturnya mulai dari 1), disimpan
+sebagai `pustu_results`. Field `layer`-nya menunjukkan dari proses mana setiap baris berasal.
+
+## 6. Pustu mana yang paling membantu
+
+Buka tabel atribut `pustu_results` dan urutkan menurut `beyond`, dari yang terkecil. Setiap baris menjawab satu
+pertanyaan: jika hanya pustu ini yang menjadi puskesmas, berapa penduduk yang masih di luar batas waktu puskesmas pada
+musim kemarau, dari 807,5 jiwa di Bab 10?
+
+| Pustu | Kecamatan | Puskesmas terdekat | Penduduk yang masih di luar batas |
+|---|---|---|---|
+| Pustu Kawatu | Matawai La Pawu | Tanarara (*Sangat Terpencil*) | 760,2 |
+| `Puskesmas Pembantu` (OSM way 534610234) | Kota Waingapu | Pambota Njara (*Terpencil*) | 760,5 |
+| Pustu Maradamundi | Kambata Mapambuhang | Kambata Mapambuhang (*Sangat Terpencil*) | 782,0 |
+| `Pustu` (OSM node 2172833159) | Kambera | Kambata Mapambuhang (*Sangat Terpencil*) | 783,7 |
+| Pustu Makamenggit, dan `Pustu` yang berjarak 1 m | Nggaha Ori Angu | Nggoa (*Terpencil*) | 789,1 |
+| Pustu Pr.Kareha, keduanya | Tabundung | Malahar (*Sangat Terpencil*) | 793,8 |
+
+Semuanya berada di Sumba Timur (ledger L115). Pustu tunggal terbaik membuat 47 dari 808 penduduk menjadi terjangkau.
+Sebanyak 27 dari 39 pustu membiarkan hitungan tetap 807,5: penduduk di dekatnya sudah terjangkau oleh puskesmas, jadi
+puskesmas baru di sana tidak memindahkan siapa pun melewati batas waktu. Tidak ada yang membuat hitungan itu lebih
+besar, karena memang tidak mungkin. Pasangan-pasangan dari bagian 1 menghasilkan angka yang sama (ledger L115).
+
+![Pustu diwarnai menurut jumlah penduduk yang masih di luar batas waktu jika masing-masing menjadi puskesmas, musim kemarau; nama yang ditampilkan adalah yang di bawah 790.](images/13-results.png){fig-alt="Peta Sumba dengan puskesmas sebagai lingkaran biru dan 39 pustu sebagai segitiga. Sebagian besar segitiga berwarna abu-abu, 807.5: tidak ada perubahan, termasuk semua segitiga di bagian barat pulau. Yang berwarna semuanya ada di Sumba Timur: hijau tua dan berlabel Pustu Kawatu di selatan dan Puskesmas Pembantu di utara, hijau muda untuk Pustu Maradamundi dan dua yang bernama Pustu, serta beberapa yang kuning pucat."}
+
+![Tabel atribut pustu_results, diurutkan menurut beyond.](images/13-table.png){fig-alt="Tabel atribut pustu_results diurutkan menurut field beyond, dari yang terkecil. Kolom yang tampil adalah osm_id, name, pk_nama, pk_karakteristik_wilayah, beyond, dan layer. Baris-baris pertama adalah Pustu Kawatu 760.2 dari result_remote_4, Puskesmas Pembantu 760.5, dan Pustu Maradamundi 782; mulai baris ketiga belas, beyond bernilai 807.5."}
+
+Angka-angka ini kecil karena musim kemarau hanya menyisakan sedikit penduduk di luar batas waktu puskesmas: 808 jiwa,
+0,10% dari penduduk pulau (Bab 10, ledger L92). Musim hujan menyisakan 4.872 jiwa. Bab 14 menjalankan model yang sama
+ini pada `friction_wet` dan `over_puskesmas_wet`, tanpa mengubah satu langkah pun.
+
+Hitungan-hitungan ini juga tidak bisa dijumlahkan begitu saja. Dua pustu bisa membuat penduduk yang sama menjadi
+terjangkau, dan penduduk itu akan terhitung dua kali. Untuk memilih peningkatan kedua, `over_puskesmas` harus lebih
+dulu memasukkan peningkatan pertama, yaitu output `Seconds past the limit with the candidate`. Bab 14 melakukannya,
+satu putaran demi satu putaran.
+
+## 7. Pemeriksaan: model terhadap langkah-langkahnya
+
+Bagian 4 memeriksa model pada kasus yang tidak mengubah apa pun. Pemeriksaan terakhir adalah kasus yang mengubah
+sesuatu: Pustu Kawatu, dijalankan tool demi tool seperti di Bab 10.
+
+1. **Extract by expression** pada `pustu_limit` dengan `"name" = 'Pustu Kawatu'`.
+2. **r.cost** pada `friction_dry` dari layer itu, dengan **Use the 'Knight's move'** dan **Keep null values**
+   dicentang, disimpan sebagai `time_kawatu.tif`.
+3. **Raster calculator**: `min("over_puskesmas@1", "time_kawatu@1" - 7200)`, disimpan sebagai `over_kawatu.tif`.
+4. **r.grow**, radius 2.5; **Warp** ke grid penduduk seperti di Bab 10, bagian 4; **Raster calculator**
+   `"sumba_population_2025@1" * ("over_kawatu_grown_4326@1" > 0)`.
+5. **Raster layer statistics**: **Sum** 760.2036.
+
+Field model memuat 760,2, angka yang sama sampai satu desimalnya (ledger L116). Model dan langkah-langkahnya sesuai,
+pada pustu seperti pada puskesmas.
+
+## Checkpoint
+
+Anda siap untuk Bab 14 bila semua hal berikut benar:
+
+1. `pustu` memiliki 39 fitur: 27 di `pustu_remote` dan 12 di `pustu_other`.
+2. `pustu_upgrade.model3` berjalan, dan dengan puskesmas Nggoa sebagai kandidat memberi `beyond` 807,5.
+3. `pustu_results` memiliki 39 baris, tidak ada yang di atas 807,5, dengan Pustu Kawatu di urutan pertama pada 760,2.
+4. Anda dapat menjelaskan mengapa satu kali **r.cost** dari kandidat sudah cukup, dan mengapa hitungan dua peningkatan
+   tidak bisa dijumlahkan.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| `beyond` bernilai NULL | **Formula** Field calculator diketik sebagai **Value** biasa | jadikan **Pre-calculated Value**, `@Raster_layer_statistics_SUM` |
+| Langkah Raster calculator gagal dengan galat ekspresi | input Number memiliki deskripsi lain, sehingga variabelnya bernama lain | beri input Number deskripsi `Limit for the candidate, seconds` persis, atau ubah variabelnya agar cocok |
+| `beyond` bernilai NULL, padahal memakai **Pre-calculated Value** | langkah statistik memiliki deskripsi lain, sehingga variabelnya bernama lain | kembalikan deskripsinya menjadi `Raster layer statistics`, atau ubah nama di **Formula** agar cocok |
+| Raster calculator pertama tidak memberi output, atau memberi output yang salah | nama layer diketik dalam ekspresi | di dalam model, layernya adalah `"A@1"`, `"B@1"`, sesuai urutan **Input layers** |
+| Pada musim hujan sebuah pustu hampir tidak menyisakan siapa pun di luar batas waktu, atau 0 | **Fill NoData cells** terlewat | tambahkan di antara **r.cost** dan Raster calculator |
+| Hanya ada satu file hasil | **Iterate over this layer** tidak aktif | aktifkan di sebelah kanan **Candidate** |
+| Pemeriksaan memberi sekitar 821, bukan 807,5 | **Output CRS** langkah 6 diatur ke EPSG:9490 | EPSG:4326 (ledger L91) |
+| `over_check` berbeda dari `over_puskesmas` | **Seconds past the limit now** diberi raster lain, misalnya `over_puskesmas_grown` | berikan `over_puskesmas`, sebelum **r.grow**: model yang menjalankan **r.grow** padanya |
+| Menyimpan `pustu_results` gagal dengan `UNIQUE constraint failed` | setiap file hasil menomori fiturnya mulai dari 1 | **Drop field(s)** `fid` dulu (Bab 12) |
+
+## Selanjutnya
+
+Model ini menjawab satu kandidat setiap kali. Bab 14 memakai hasilnya untuk memilih peningkatan putaran demi putaran:
+pustu terbaik, lalu `over_puskesmas` yang sudah memasukkannya, lalu pustu terbaik lagi, pada musim kemarau dan musim
+hujan. Model tidak dapat mengumpankan hasilnya kembali ke inputnya sendiri, jadi putaran-putaran itu dijalankan secara
+manual, dan di situ pula pilihan-pilihannya dapat ditinjau.

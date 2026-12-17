@@ -1,0 +1,296 @@
+---
+title: "Chapter 10: Who is out of reach"
+glance:
+  build: "`kecamatan_reach` and `desa_reach` in `sumba.gpkg`: for every kecamatan and desa, its people and how many of them live beyond the time limit for a puskesmas and for a hospital, in the dry and the rainy season"
+  needs: "the project `sumba.qgz` of Chapter 9, with `friction_dry.tif`, `friction_wet.tif`, `time_puskesmas.tif`, `time_hospital.tif` and `time_hospital_wet.tif`; `sumba_population_2025` (Chapter 4); `puskesmas`, `kecamatan`, `desa_population` and `desa_points` in `sumba.gpkg`"
+  time: "about 75 minutes"
+  level: "intermediate; Chapters 1 to 9 done"
+---
+
+# Chapter 10: Who is out of reach
+
+Chapter 9 ended with four rasters: the time from every cell of Sumba to the nearest puskesmas and the nearest
+hospital, in the dry and the rainy season. Chapters 7 to 9 read those times at the desa point, and counted the whole
+desa as in or out. This chapter counts people where they live. It lays the times over the population grid of
+Chapter 4, cell by cell, and adds up the people beyond each limit of Chapter 1, by kecamatan and by desa.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- give each puskesmas its own limit, 60 or 120 minutes by its class, with one **r.cost** for each class and `min()`
+  in the Raster calculator;
+- fill the cells that a barrier left without a time with **r.grow**, and say why the people there need one;
+- put one raster onto the grid of another with **Warp (reproject)**, and say which of the two to move;
+- count the people beyond a limit with the Raster calculator and **Zonal statistics**, by kecamatan and desa;
+- tell a mean time weighted by people from the mean of the cells, and say which one answers the question;
+- check that the desa and the kecamatan add up to the island.
+
+**Before running** this chapter, finish Chapter 9 and open `sumba/sumba.qgz`. You need in `sumba/data` the files
+`friction_dry.tif`, `friction_wet.tif`, `time_puskesmas.tif`, `time_hospital.tif` and `time_hospital_wet.tif`
+(Chapter 9) and `sumba_population_2025.tif` (Chapter 1), and in `sumba.gpkg` the layers `puskesmas`, `kecamatan`,
+`desa_population` (Chapter 4) and `desa_points` (Chapter 7).
+
+## 1. Count people, not desa points
+
+Chapter 9 counted a desa as beyond 2 hours of a hospital in the rainy season when its point was: 39 desa and
+38,703 people (ledger L85). But a desa point is one place, and the people of a desa live in many. Chapter 5 met the
+same problem with straight lines, where the desa points and the cells of the population grid differed by 47,000
+people (ledger L51).
+
+The population grid of Chapter 4, `sumba_population_2025`, holds the number of people in each cell of 3 arc
+seconds, about 92 m on Sumba (ledger L91). So the question becomes: for the people of each cell, is the trip longer
+than the limit? Three steps answer it. Give every cell of the time rasters a margin against its limit (sections 2
+and 3). Move the margins onto the population grid (section 4). Add up the people (sections 5 and 6).
+
+## 2. One limit for each puskesmas
+
+Chapter 1 set the limits: 60 minutes for a puskesmas in an area that is not remote, 120 minutes in an area that is
+*terpencil* or *sangat terpencil*, and 120 minutes for a hospital (ledger L17). The class of each puskesmas is in its
+field `karakteristik_wilayah`.
+
+`time_puskesmas` of Chapter 9 is the time to the nearest puskesmas, of whatever class. That is not enough. A cell
+70 minutes from a puskesmas of class `Perdesaan` is beyond its 60 minutes, but if a `Terpencil` puskesmas is 100
+minutes away, it is within that one's 120. This tutorial reads the rule this way: **people are within reach when
+some puskesmas can be reached within its own limit**. To test that, the time to each class is needed apart.
+
+1. **Processing Toolbox > Vector selection > Extract by expression** on `puskesmas`, with
+
+   ```
+   "karakteristik_wilayah" IN ('Terpencil', 'Sangat Terpencil')
+   ```
+
+   saved to `sumba.gpkg` as `puskesmas_remote`: 40 puskesmas. Again with `IN ('Perkotaan', 'Perdesaan')`, saved as
+   `puskesmas_other`: 20 (ledger L88).
+2. **r.cost** as in Chapter 9, with **Use the 'Knight's move'** and **Keep null values** ticked: **Unit cost layer**
+   `friction_dry`, **Start points** `puskesmas_remote`, saved as `sumba/data/time_remote.tif`; then **Start points**
+   `puskesmas_other`, saved as `time_other.tif`. Do both again on `friction_wet`, saved as `time_remote_wet.tif` and
+   `time_other_wet.tif`.
+3. **Raster calculator**, with `time_other` and `time_remote` as the reference layers:
+
+   ```
+   min("time_other@1" - 3600, "time_remote@1" - 7200)
+   ```
+
+   saved as `sumba/data/over_puskesmas.tif`. Do the same with the two `_wet` rasters, saved as
+   `over_puskesmas_wet.tif`.
+
+The times are in seconds. `"time_other@1" - 3600` is how far a cell is past 60 minutes from the nearest
+`puskesmas_other`: below 0, it has time to spare. `"time_remote@1" - 7200` is the same against 120 minutes from the
+nearest `puskesmas_remote`. `min()` keeps the better of the two, so a cell is beyond the limit only when it is above
+0 for both. The check script compares this raster with the same sum done in Python: equal in every cell (ledger L88).
+
+The hospital has one limit. **Raster calculator** with `time_hospital`:
+
+```
+"time_hospital@1" - 7200
+```
+
+saved as `over_hospital.tif`, and with `time_hospital_wet` as `over_hospital_wet.tif`. In the dry season, 101,537
+of the 1,091,324 cells with a time are beyond the puskesmas limit (ledger L88). Those are cells of land, many of them
+empty. The people come in section 5.
+
+## 3. Cells with no time
+
+In the rainy season, the rivers have no data in `friction_wet` (Chapter 9), so the cells on them have no time. In
+both seasons so do the cells on the coast that are sea on the 100 m grid. People live in some of those cells in
+WorldPop: on the population grid, 933 people in the dry season and 14,258 in the rainy season sit on a cell with no
+time (ledger L89). Left as they are, they are neither in reach nor out of it.
+
+**Processing Toolbox > GRASS > Raster (r.\*) > r.grow** fills them: **input raster layer** `over_puskesmas_wet`,
+**Radius of buffer in raster cells** `2.5`, **Metric** `euclidean`, the two **Value to write** fields left
+empty, **Expanded** saved as `sumba/data/over_puskesmas_wet_grown.tif`. Every cell within 2.5 cells of a cell with a value gets a value from one
+of those cells. The check script finds that the 42,594 new cells each hold the value of a cell with a time at most
+2 cells away, and that no cell that had a time changed (ledger L89). Run **r.grow** on all four `over_` rasters.
+
+Why 2.5? On the population grid, a radius of 1.5 leaves 1,061 people without a time in the rainy season; 2.5 leaves
+432, and 3.5 leaves 426 (ledger L89). Past 2.5 the number barely moves, and a larger radius only spreads times
+further from where they were measured.
+
+Most of the people still without a time are in Praisalura: 409 of the 423 in the dry season, on its small island
+with sea all round (Chapter 8). The rest are in cells outside every desa (ledger L92). They stay in the counts below
+as **no time**, neither in reach nor out.
+
+## 4. Bring the times to the people
+
+The two grids are not the same: the times are on cells of 100 m in EPSG:9490, the people on cells of 3 arc seconds in
+EPSG:4326. One has to move onto the other, and it has to be the times.
+
+The people of a cell are a count. **Warp (reproject)** resamples values; it does not add counts up. Warp
+`sumba_population_2025` onto the 100 m grid of the times and the island has 774,296 people with **Average** and
+695,748 with **Nearest Neighbour**, against 825,476 on its own grid (ledger L90). A time, on the other hand, is a
+value at a place: with **Nearest Neighbour**, each cell of people takes the time of the 100 m cell under its centre,
+and no one is lost.
+
+**Processing Toolbox > GDAL > Raster projections > Warp (reproject)**:
+
+- **Input layer** `over_puskesmas_grown`, **Target CRS** `EPSG:4326`, **Resampling method to use** **Nearest Neighbour**;
+- **Output file resolution in target georeferenced units** `0.00083333333`, the cell size of
+  `sumba_population_2025` (its **Layer Properties > Information**);
+- **Georeferenced extents of output file to be created**: **Calculate from Layer > sumba_population_2025**;
+- **Reprojected** saved as `sumba/data/over_puskesmas_grown_4326.tif`.
+
+![Warp (reproject) for over_puskesmas_grown: EPSG:4326, Nearest Neighbour, and the extent of the population grid. The box shows the resolution rounded to 0.000833; the value inside is 0.00083333333.](images/10-warp.png){fig-alt="The Warp (reproject) dialog. The open Advanced Parameters group at the top holds the extent 118.899999804,120.900832130,-10.399999622,-9.199999627 in EPSG:4326; below it the input over_puskesmas_grown in EPSG:9490, target CRS EPSG:4326, resampling Nearest Neighbour and output resolution 0.000833."}
+
+Do the same for the other three `_grown` rasters. Each result has 2,401 by 1,440 cells, the size of
+`sumba_population_2025`, on the same corners (ledger L90): compare the two in **Layer Properties > Information**.
+
+## 5. People beyond the limit
+
+**Raster calculator**, with `sumba_population_2025` and `over_puskesmas_grown_4326` as the reference layers:
+
+```
+"sumba_population_2025@1" * ("over_puskesmas_grown_4326@1" > 0)
+```
+
+Leave **Output CRS** empty, or set it to EPSG:4326, and save as `sumba/data/people_over_puskesmas.tif`. The comparison
+is 1 in a cell beyond the limit and 0 in a cell within it, so the result is the people beyond the limit, cell by cell.
+A cell with no time stays no data. Do the same with the other three, saved as `people_over_puskesmas_wet.tif`,
+`people_over_hospital.tif` and `people_over_hospital_wet.tif`.
+
+The **Output CRS** matters. Set to EPSG:9490, the calculator makes a new grid of 2,401 by 1,465 cells of about 92 m,
+resamples both layers onto it, and the people beyond the puskesmas limit become 821.0 instead of 807.5 (ledger L91).
+On the grid of the people, every person is counted once.
+
+**Raster analysis > Raster layer statistics** on each result gives the sum:
+
+| People on the population grid | Dry season | Rainy season |
+|---|---|---|
+| beyond the puskesmas limit, 60 or 120 minutes | 808 (0.10%) | 4,872 (0.59%) |
+| beyond 2 hours of a hospital | 1,992 (0.24%) | 15,376 (1.86%) |
+| no time (Praisalura and the sea's edge) | 423 | 432 |
+
+The shares are of the 825,476 people on the grid (ledger L92). That total is a little more than the 824,807 of
+Chapter 4, which counted only cells whose centre lies inside a kabupaten (ledger L13): 668 people live in cells along
+the coast whose centre is in the sea.
+
+## 6. By kecamatan and by desa
+
+**Raster analysis > Zonal statistics**, Statistics to calculate **Sum** only, run five times, each on the result of the
+one before:
+
+| Run | Input layer | Raster layer | Output column prefix |
+|---|---|---|---|
+| 1 | `kecamatan` | `sumba_population_2025` | `pop_` |
+| 2 | result of 1 | `people_over_puskesmas` | `out_pk_` |
+| 3 | result of 2 | `people_over_puskesmas_wet` | `out_pk_wet_` |
+| 4 | result of 3 | `people_over_hospital` | `out_rs_` |
+| 5 | result of 4 | `people_over_hospital_wet` | `out_rs_wet_` |
+
+In the fifth, save **Zonal Statistics** to `sumba.gpkg` as `kecamatan_reach`. Do runs 2 to 5 again on
+`desa_population`, which has its people in `wp_sum` since Chapter 4, and save the last as `desa_reach`. Open the
+attribute table of `kecamatan_reach` and sort by `out_rs_wet_sum`, largest first:
+
+![kecamatan_reach sorted by the people beyond 2 hours of a hospital in the rainy season.](images/10-table.png){fig-alt="The attribute table of kecamatan_reach sorted by out_rs_wet_sum, largest first. The columns are kecamatan, kabupaten, pop_sum, out_pk_sum, out_pk_wet_sum, out_rs_sum and out_rs_wet_sum; Pinu Pahar is the first row."}
+
+In the rainy season, 30 of the 45 kecamatan have 1 or more people beyond 2 hours of a hospital, but most of them live
+in a few kecamatan of Sumba Timur (ledger L93):
+
+| Kecamatan | People | Beyond 2 hours of a hospital, rainy season | Share |
+|---|---|---|---|
+| Pinu Pahar | 6,720 | 4,500 | 67.0% |
+| Tabundung | 9,397 | 2,865 | 30.5% |
+| Pahunga Lodu | 13,584 | 1,092 | 8.0% |
+| Kambata Mapambuhang | 4,043 | 919 | 22.7% |
+| Rindi | 9,834 | 874 | 8.9% |
+
+These five hold 10,250 of the 15,341 people beyond 2 hours inside a kecamatan. For the puskesmas in the rainy season,
+the most are again in Pinu Pahar, 916 people (13.6%), then Kambata Mapambuhang, 640 (15.8%), and Matawai La Pawu, 528
+(9.3%). In the dry season, the people beyond the puskesmas limit are spread over 17 kecamatan, none with more than
+128 (Matawai La Pawu, 2.2%).
+
+To map the share, open **Symbology** of `kecamatan_reach`, choose **Graduated**, and for **Value** click **ε** and type
+`100 * "out_rs_wet_sum" / "pop_sum"`. Set the classes by hand: under 1, 1 to 5, 5 to 20, 20 to 50, and over 50.
+
+![The share of each kecamatan's people beyond 2 hours of a hospital in the rainy season.](images/10-kecamatan.png){fig-alt="Map of the 45 kecamatan of Sumba. All of the west and most of the north are pale, under 1 percent. The south-east is darker, from 1 to 50 percent, and one kecamatan on the south coast is in the darkest class, over 50 percent."}
+
+The desa say where inside the kecamatan. In `desa_reach`, 109 desa have 1 or more people beyond 2 hours of a hospital
+in the rainy season, against 61 in the dry season. The most are in two desa of Pinu Pahar: Tawui, 1,736 of its 1,738
+people, and Wahang, all its 1,320. Then comes Waikanabu in Tabundung, 1,125 of 1,234 (91.1%) (ledger L94).
+
+![Pinu Pahar, in the middle, and its neighbours: cells with people within 2 hours of a hospital in the rainy season (grey) and beyond it (red), with roads, rivers and kecamatan boundaries.](images/10-cells.png){fig-alt="Close-up of the south coast of Sumba Timur with kecamatan boundaries in black. Red cells of people line the rivers and the coast in the south-west of the view; grey cells, within 2 hours, lie along the roads in the east."}
+
+## 7. The mean trip, weighted by people
+
+**Zonal statistics** with **Mean** on `time_puskesmas` gives the mean over all the cells of a kecamatan: over its
+land, whether people live there or not. The question is about people. Weight each cell by its people:
+
+1. Warp `time_puskesmas` onto the population grid as in section 4, saved as `time_puskesmas_4326.tif`.
+2. **Raster calculator**: `"sumba_population_2025@1" * "time_puskesmas_4326@1" / 60`, the people of each cell times
+   their minutes, saved as `people_x_time.tif`.
+3. **Zonal statistics** (Sum) of `people_x_time` on `kecamatan_reach`, prefix `pt_`, then in the **Field Calculator**
+   `"pt_sum" / "pop_sum"`: the mean time of the people, in minutes.
+
+For the whole island, the mean trip to the nearest puskesmas in the dry season is 11.8 minutes weighted by people. The
+mean of the cells that have people is 17.5, and the mean of all the 100 m cells of land is 49.9 (ledger L96). In every
+one of the 45 kecamatan, the mean weighted by people is below the mean of the cells. The gap is largest in Kota
+Waingapu: 4.2 minutes for its people, 49.6 for its land. The highest mean for people is Pinu Pahar's, 43.6 minutes.
+
+## 8. Against the desa points
+
+The same limits read at the desa point, on the `over_` rasters of section 2 before **r.grow**, as Chapter 9 read them,
+counting each desa whole:
+
+| Beyond the limit | Desa points: desa, people | Cells: people |
+|---|---|---|
+| puskesmas, dry season | 3 desa, 2,961 | 808 |
+| puskesmas, rainy season | 10 desa, 8,215 | 4,872 |
+| hospital, dry season | 13 desa, 11,738 | 1,992 |
+| hospital, rainy season | 39 desa, 38,703 | 15,376 |
+
+The desa points count between 1.7 and 5.9 times as many people (ledger L95). Two things differ. A desa whose point is
+beyond the limit still has people near a road, inside it: Chapter 5 saw that a point can lie far from where the
+buildings are. And a desa whose point is within the limit can have a few people beyond it: in the dry season, 61 desa
+have people beyond 2 hours of a hospital, but only 13 desa points are.
+
+Permenkes 19/2024 asks about the farthest desa, so for that question the point is the unit (Chapter 5). To say how
+many people are out of reach, count the cells.
+
+## 9. Check: the parts add up to the island
+
+Every person on the grid is in one place: beyond the limit, within it, or with no time. For each of the four rasters,
+the three add up to 825,475.6, the total of the grid (ledger L92).
+
+Then the zones. Open **View > Panels > Statistics**, choose `kecamatan_reach` and the field `pop_sum`, and read
+**Sum**: 824,807.2, the same as the kabupaten in Chapter 4 (ledger L13). Do the same with `wp_sum` of `desa_reach`:
+the same sum again. For each kecamatan, its desa add up to it exactly: the largest difference, for the people and for
+those beyond the puskesmas limit, is 0.0000 (ledger L97).
+
+The people beyond each limit, added over the 45 kecamatan, against the whole grid:
+
+| Beyond the limit | Sum over the kecamatan | Whole grid |
+|---|---|---|
+| puskesmas, dry season | 805.0 | 807.5 |
+| puskesmas, rainy season | 4,857.3 | 4,871.8 |
+| hospital, dry season | 1,988.7 | 1,991.9 |
+| hospital, rainy season | 15,341.3 | 15,375.7 |
+
+The kecamatan always hold a little less. **Zonal statistics** counts a cell in a polygon when the cell's centre lies
+inside it, and the 668 people of section 5 live in cells whose centre is in the sea. So the kecamatan add up to the
+island, and the island is the grid less its coastal edge.
+
+## Checkpoint
+
+You are ready for Chapter 11 when all of these are true:
+
+1. `puskesmas_remote` has 40 puskesmas and `puskesmas_other` 20.
+2. The four `_grown_4326` rasters have 2,401 by 1,440 cells, the size of `sumba_population_2025`.
+3. `people_over_hospital_wet` adds up to 15,376 people, and `people_over_puskesmas` to 808.
+4. `kecamatan_reach` has 45 rows whose `pop_sum` adds up to 824,807, with Pinu Pahar first by `out_rs_wet_sum`.
+5. You can say why the desa points count more people beyond 2 hours of a hospital than the cells do.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| **Extract by expression** keeps no puskesmas | the class is written another way, capitals included | copy the values from the attribute table, as in Chapter 1 |
+| Thousands of people with no time in the rainy season | **r.grow** skipped | run **r.grow** with radius 2.5 on each `over_` raster |
+| The warped raster is not 2,401 by 1,440 cells | the extent or the resolution was left to the tool | **Calculate from Layer > sumba_population_2025**, resolution 0.00083333333 |
+| `people_over_` sums are a little off, and the cells do not line up with the people | **Output CRS** of the Raster calculator set to EPSG:9490 | leave **Output CRS** empty or set it to EPSG:4326 |
+| The kecamatan add up to less than the grid | cells whose centre is in the sea | expected: 668 people (section 9) |
+| The GRASS log shows `ERROR 6: ... SetColorTable() only supported for Byte or UInt16 bands` | as in Chapter 8 | ignore it: the raster is written |
+
+## What comes next
+
+Every number in this chapter rests on choices: the speeds of Chapter 6, walking by Tobler, the rainy scenario of
+Chapter 9, where each facility is. Chapter 11 asks how sure the counts are. It runs the chain again with other speeds
+and other facility points, and gets the totals of this chapter three ways: with aggregates, overlay functions and a
+virtual layer.

@@ -9,10 +9,10 @@ Untuk perubahan yang lebih besar, buka issue terlebih dahulu agar pekerjaan yang
 ## Persiapan
 
 ```bash
-git clone https://github.com/osgeoid/tutorial-template.git
-cd tutorial-template
+git clone https://github.com/osgeoid/health-accessibility.git
+cd health-accessibility
 conda env create -f environment.yml
-conda activate tutorial
+conda activate health-accessibility
 python tools/site.py preview
 ```
 
@@ -21,33 +21,42 @@ membuka situs di peramban dan memuatnya ulang setiap kali Anda menyimpan file.
 
 ## Menulis atau mengubah sebuah bab
 
-- Mulai bab baru dengan `python tools/new_chapter.py NN nama "Judul" --lang id` (tanpa `--lang id` untuk
-  bahasa Inggris, `--qmd` untuk halaman tanpa kode). Bab itu ditambahkan ke `tutorial.yml`; sunting
-  `summary`-nya di sana.
-- Ikuti susunan dan gaya penulisan di Bab 2, "Writing a chapter": front matter dengan `glance`, tujuan
-  pembelajaran, bagian bernomor, "Lihat dulu sebelum lanjut" setelah keluaran, checkpoint di akhir,
-  pemecahan masalah, dan bagian selanjutnya.
+- Mulai bab baru sebagai `en/NN-nama.qmd`, lalu tambahkan slug, judul, dan ringkasannya ke `tutorial.yml`.
+- Ikuti susunan bab-bab yang sudah ada (Bab 10 adalah contoh yang khas): front matter dengan `glance`, tujuan
+  pembelajaran, "Sebelum menjalankan", bagian bernomor, bagian "Pemeriksaan: ..." terhadap sesuatu di luar bab itu,
+  checkpoint di akhir, pemecahan masalah, dan bagian selanjutnya.
 - **Pakai judul yang lugas.** Judul tutorial, bab, bagian, peta, dan grafik menyebutkan topik atau metodenya:
-  "Klasifikasi bentuk lahan", bukan "Wajah-wajah bumi". Jangan memakai judul puitis, metafora, atau permainan kata.
+  "Perjalanan lewat jalan", bukan "Jalan panjang menuju layanan". Jangan memakai judul puitis, metafora, atau permainan kata.
   Nama file mengikuti judulnya.
-- **Ukur atau kutip.** Setiap angka dan fakta berasal dari keluaran sel di bab yang sama atau dari baris
-  `ledger.md`, dirujuk dalam teks sebagai "ledger L1". Tambahkan barisnya dulu, baru kalimatnya.
-- Beri setiap gambar teks alternatif: baris `#| fig-alt: "..."` di awal sel yang menggambarnya.
-- Sebelum melakukan commit notebook, mulai ulang kernel dan jalankan semua sel, agar keluaran yang
-  tersimpan lengkap dan berurutan. Jangan masukkan data ke repositori, kecuali file kecil di `sample-data/`.
+- **Ukur atau kutip.** Setiap angka dan fakta berasal dari satu baris `ledger.md`, dirujuk dalam teks sebagai
+  "ledger L1". Baris hasil pengukuran menyebutkan skripnya, biasanya `qgis/check_chNN.py`. Tambahkan barisnya dulu,
+  baru kalimatnya.
+- Skrip pemeriksaan dijalankan dengan Python dari QGIS, yang memuat PyQGIS dan GRASS (di Windows,
+  `python-qgis.bat qgis/check_chNN.py` dari OSGeo4W); setiap skrip menjalankan bab-bab sebelumnya lebih dahulu,
+  sehingga satu putaran penuh memakan waktu berjam-jam. Model Bab 13 dan 15 serta layout Bab 16 dibangun oleh
+  `qgis/model_ch13.py`, `qgis/model_ch15.py`, dan `qgis/layout_ch16.py`, yang dipakai oleh skrip pemeriksaan dan
+  tangkapan layar: ubahlah di sana.
+- Tangkapan layar diambil dengan skrip dalam profil QGIS yang bersih: `python qgis/shoot.py chNN` menjalankan
+  `qgis/shots_chNN.py`, lalu `python figures/annotate.py chNN` menulis `en/images/` dan `id/images/`. Beri setiap
+  gambar teks alternatif (`fig-alt`).
+- Jangan masukkan data ke repositori, kecuali file kecil di `sample-data/` dan skrip yang membuatnya.
 
-## Menerjemahkan sebuah bab
+## Memperbaiki atau melengkapi terjemahan
 
-1. `python tools/translations.py` menampilkan setiap bab, bahasa sumbernya, dan status terjemahannya:
-   current (mutakhir), stale (usang), unstamped (belum di-stamp), atau missing (belum ada).
-2. Untuk memulai terjemahan yang belum ada: `python tools/translations.py start id/NN-nama`. Perintah ini
-   menyalin bab sumber sebagai titik awal.
-3. Terjemahkan teks dan komentar yang menjelaskan suatu langkah; biarkan kode, angka, nama file, dan
-   perintah apa adanya. Tambahkan judul dalam bahasa lainnya ke `tutorial.yml`.
-4. Setelah selesai, catat versi sumber yang Anda terjemahkan: `python tools/translations.py stamp id/NN-nama`.
+Bab berbahasa Indonesia ada di `id/`, dengan nama file yang sama seperti bab bahasa Inggris di `en/`. Ikuti
+kebiasaan bab-bab yang sudah ada: nama menu dan tool QGIS dalam bahasa Inggris dan dicetak tebal, seperti di layar;
+angka di teks memakai koma desimal dan titik ribuan (43,6 menit; 825.475,6 jiwa); `ledger Lnn` dibiarkan apa adanya.
 
-Untuk memutakhirkan terjemahan yang usang, bandingkan sumber dengan versi sebelumnya (`git log -p` pada file
-sumber menampilkan perubahannya; mulai dari perubahan setelah stamp terakhir), perbarui terjemahannya, lalu stamp kembali.
+1. `python tools/translations.py` menampilkan setiap bab dan status terjemahannya: current (mutakhir), stale (usang),
+   unstamped (belum di-stamp), atau missing (belum ada).
+2. Untuk memperbaiki sebuah kalimat, sunting langsung babnya di `id/`.
+3. Untuk memutakhirkan terjemahan yang usang, bandingkan teks bahasa Inggris dengan versi sebelumnya (`git log -p`
+   pada file itu menampilkan perubahannya; mulai dari perubahan setelah stamp terakhir), perbarui terjemahannya, lalu
+   catat versi yang Anda terjemahkan: `python tools/translations.py stamp id/NN-nama`.
+
+Bab baru dimulai dengan `python tools/translations.py start id/NN-nama`, yang menyalin teks bahasa Inggrisnya, lalu
+diterjemahkan di tempat dan di-stamp seperti di atas. Tambahkan judul dan ringkasan bahasa Indonesianya ke
+`tutorial.yml`.
 
 ## Sebelum membuka pull request
 

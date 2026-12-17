@@ -1,0 +1,503 @@
+---
+title: "Chapter 15: When a facility is lost"
+glance:
+  build: "a normal day as a map, a bar chart and a table (`time_all.tif`, `alloc_all.tif`, `puskesmas_people`, the trip by kecamatan), `puskesmas_loss.model3` and its runs for every puskesmas in `loss_dry` and `loss_rainy`, and the same map, chart and table after the worst puskesmas and the worst bridge are lost, with the whole island before and after (`zones_all`, `changed_kataka`)"
+  needs: "Chapter 10's `puskesmas_remote`, `puskesmas_other`, `time_remote.tif`, `time_other.tif` and their `_wet` versions; Chapter 9's `friction_dry.tif`, `friction_wet.tif`, `friction_wetroads.tif` and `barrier.tif`; `river_crossings` (Chapter 4); `pustu_limit` (Chapter 13) for the first check"
+  time: "about 3 hours, of which about 1.5 hours is QGIS running the model"
+  level: "intermediate; Chapters 1 to 14 done"
+---
+
+# Chapter 15: When a facility is lost
+
+Part IV added a puskesmas. This part takes one away. After a disaster such as an earthquake, a puskesmas can be lost
+in two ways: its building is damaged, or the road or bridge that leads to it is. Either way, the people who would
+go there must go somewhere else.
+
+This is a scenario, not a forecast. The chapter does not say where an earthquake may strike or how strong it may be:
+it uses no hazard data. It asks a planning question instead. If one puskesmas, or one bridge, were lost, who would
+have to go elsewhere, how much longer would their trip be, how many would end up beyond the limit, and how many more
+people would the puskesmas they go to have to serve? And which single loss would hurt most?
+
+To see what a loss changes, the chapter first draws a normal day: the trip to the nearest puskesmas, the area nearest
+to each puskesmas, and the people who depend on each one, as a map, a bar chart and a table. After a loss it draws the
+same map, chart and table again. Most of Sumba has the same day as before; the places near the loss do not.
+
+The two kinds of loss enter the work at different places:
+
+- **a building lost**: the puskesmas leaves the start points of **r.cost**;
+- **a road or bridge lost**: the friction changes, as in Chapter 9, where the rainy season closed the rivers. One
+  bridge can change the trips to many puskesmas at once.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- describe a normal day: the area nearest to each puskesmas with the **Cost allocation map** of **r.cost**, the
+  people who depend on each one with **Raster layer zonal statistics**, as a table and as a **Bar plot**;
+- build a second model that takes a facility away instead of adding one, and run it for every puskesmas;
+- measure one loss in full and set it against the normal day: who must switch, their trip before and after, where
+  they go, and which kecamatan change;
+- close one bridge in the friction and measure it the same way;
+- say why "which loss hurts most" depends on what is measured.
+
+**Before running** this chapter, finish Chapters 1 to 14 and open `sumba/sumba.qgz`.
+
+## 1. A normal day: who depends on each puskesmas
+
+**r.cost** has a second result besides the time: the **Cost allocation map**. Each cell gets the number of the start
+point it is nearest to in time. Run it once from all 60 puskesmas:
+
+1. **r.cost** as in Chapter 9, with **Use the 'Knight's move'** and **Keep null values** ticked: **Unit cost layer**
+   `friction_dry`, **Start points** `puskesmas`. Save **Cumulative cost** as `sumba/data/time_all.tif` and **Cost
+   allocation map** as `sumba/data/alloc_all.tif`.
+
+`time_all` is Chapter 9's `time_puskesmas` again, equal in every cell (ledger L120): the trip to the nearest
+puskesmas on a normal dry day. Show it with the classes of Chapter 9:
+
+![A normal dry day: the trip to the nearest puskesmas, by road and on foot, from every 100 m cell of Sumba.](images/15-time.png){fig-alt="Sumba in four classes of minutes to the nearest puskesmas, with the puskesmas as black dots and the four kabupaten outlined. The west of the island is almost all up to 30 minutes. In the centre and east, light bands of up to 30 minutes follow the roads between the puskesmas, and between them lie patches of 30 to 60 and 60 to 120 minutes and large dark areas over 120 minutes, most of them in the south and centre of Sumba Timur and along the south coast of Sumba Tengah."}
+
+`alloc_all` has the values 1 to 60. Show it with **Paletted/Unique values** in **Layer Properties > Symbology** and
+**Classify**:
+
+![The Cost allocation map from all 60 puskesmas, in the dry season: each colour is the area nearest in time to one puskesmas, the black dots.](images/15-alloc.png){fig-alt="Sumba split into about 60 coloured areas of different sizes, each with a black dot in it, under the outlines of the four kabupaten. The areas are small around the towns in the west and around Waingapu in the north-east, and large in the south and centre of Sumba Timur."}
+
+To count the people in each area, bring the map onto the population grid, as Chapter 10 did with the times:
+
+2. **r.grow** by 2.5 cells, then **Warp (reproject)** onto the grid of `sumba_population_2025` with **Nearest
+   Neighbour** (Chapter 10, sections 3 and 4), saved as `sumba/data/alloc_all_4326.tif`.
+3. **Processing Toolbox > Raster analysis > Raster layer zonal statistics**: **Input layer**
+   `sumba_population_2025`, **Zones layer** `alloc_all_4326`, **Reference layer** `Input layer`. The table it makes,
+   **Statistics**, has one row per value of the map: `zone`, and the people in it, `sum`.
+
+![Raster layer zonal statistics: the population counted in each zone of the allocation map.](images/15-zonal.png){fig-alt="The Raster layer zonal statistics dialog. Input layer sumba_population_2025, band 1; Zones layer alloc_all_4326, band 1; Reference layer: Input layer; Statistics: create temporary layer."}
+
+Which zone is which puskesmas? The value of the map at a puskesmas is its own zone, so read it there:
+
+4. **Raster analysis > Sample raster values**: **Input layer** `puskesmas`, **Raster layer** `alloc_all`, **Output
+   column prefix** `zone_`. Each puskesmas gets a field `zone_1`.
+5. `zone` in `Statistics` is a decimal number and `zone_1` a whole number, and the join below matches none of
+   them that way (ledger L120). **Vector table > Field calculator** on `Statistics`: **Output field name** `zone_id`,
+   **Result field type** Integer (32 bit), **Expression** `"zone"`.
+6. **Vector general > Join attributes by field value**: **Input layer** the sampled puskesmas, **Table field**
+   `zone_1`; **Input layer 2** the result of step 5, **Table field 2** `zone_id`; **Layer 2 fields to copy** `sum`.
+   Save it as `puskesmas_people`.
+
+Here the zone of each puskesmas happens to be its `fid`, in 60 of 60. That is not true of every start layer: after a
+puskesmas is taken away in section 5, it is true of 9 of 59 (ledger L122). Sampling works either way.
+
+![puskesmas_people sorted by sum: the people nearest in time to each puskesmas.](images/15-people.png){fig-alt="An attribute table with the columns kode, nama, kecamatan, kabupaten, karakteristik_wilayah, limit_min, zone_1 and sum, sorted by sum: WAINGAPU first with 72,978.3, then WAIMANGURA 70,617.7, RADA MATA 50,284.0, PUU WERI 48,889.2, ELOPADA 31,928.3, KAMBANIRU 31,489.5, WAIRASA 28,674.0 and MELOLO 24,434.9. For each row zone_1 equals the row number at the left, the fid."}
+
+The people of the 60 puskesmas add up to 825,052.5, and with the 423.1 people no puskesmas can reach (Chapter 10)
+to the 825,475.6 of the island (ledger L120). The most, in the dry season (ledger L120):
+
+| Puskesmas | Kabupaten | People nearest to it |
+|---|---|---|
+| Waingapu | Sumba Timur | 72,978 |
+| Waimangura | Sumba Barat Daya | 70,618 |
+| Rada Mata | Sumba Barat Daya | 50,284 |
+| Puu Weri | Sumba Barat | 48,889 |
+| Elopada | Sumba Barat Daya | 31,928 |
+| Kambaniru | Sumba Timur | 31,490 |
+
+The median is 9,848. Permenkes 19/2024 sets a ratio of one puskesmas for 30,000 people (Pasal 10(3), ledger L17),
+and these six are above it. Read that with care, for two reasons. These are the people nearest in time, not the
+area a puskesmas is assigned to serve. And the ratio is a planning ratio: it says nothing of the staff, the beds or
+what a puskesmas can handle, and this tutorial has no data on those. It is used here only to compare.
+
+At the other end, Ngadu Ngala has 2 people, Malahar 13 and Lawonda 16. Chapter 2 placed their points from a
+kecamatan or a place name, not from the building (ledger L120): where those points sit, almost no one is nearer to
+them than to another puskesmas. Their numbers say more about the points than about the puskesmas.
+
+The same numbers as a chart, with the bars in order:
+
+7. **Field calculator** on `puskesmas_people`: a new text field `label`, `"nama" || ' (' || "kabupaten" || ')'`. Two
+   puskesmas are called TANARARA (Chapter 5), and the chart puts bars of the same name on top of each other.
+8. **Vector general > Order by expression** on the result: **Expression** `"sum"`, **Sort ascending** unticked.
+9. **Plots > Bar plot**: **Input layer** `Ordered`, **Category name field** `label`, **Value field** `sum`, **X-axis
+   title** `Puskesmas`, **Y-axis title** `People`, saved as `sumba/people_dry.html`. **Bar plot** draws the features
+   in the order of the layer, which is why step 8 comes first. It writes a web page: open it in your browser.
+
+![The people nearest in time to each puskesmas on a normal dry day, largest first: the Bar plot of puskesmas_people.](images/15-chart.png){fig-alt="A bar chart in a web page, the Y axis People from 0 to 70k, the X axis Puskesmas with 60 labels such as WAINGAPU (Sumba Timur), written sideways. The bars fall from left to right: WAINGAPU and WAIMANGURA at about 73,000 and 71,000, RADA MATA and PUU WERI at about 50,000, then ELOPADA, KAMBANIRU and WAIRASA near 30,000, a long slope of bars between 25,000 and 5,000, and at the right a dozen bars too small to see, ending with MALAHAR and NGADU NGALA."}
+
+The tool needs the Python library plotly; it came with the OSGeo4W install of QGIS 4.4 used here (ledger L129).
+
+### By kecamatan
+
+The last view of a normal day is Chapter 10's: by kecamatan, the trip weighted by people and the people beyond the
+limit. `kecamatan_reach` has the people beyond already, `out_pk_sum` and `out_pk_wet_sum`. Make the trip again from
+`time_all`, so that every loss below can be measured against it in the same way (Chapter 10, section 7):
+
+10. **r.grow** and **Warp** on `time_all`, as on `alloc_all` in step 2, saved as `time_all_4326.tif`.
+11. **Raster calculator**: `"sumba_population_2025@1" * "time_all_4326@1" / 60`, saved as `people_x_time_all.tif`.
+12. **Zonal statistics** (Sum) of `people_x_time_all` on `kecamatan_reach`, prefix `t0_`; then in the **Field
+    Calculator** a new decimal field `trip0`, `"t0_sum" / "pop_sum"`.
+
+On a normal dry day the people of Pinu Pahar travel 43.6 minutes, those of Kota Waingapu 4.2, and 23 of the 45
+kecamatan have no one beyond the limit (ledger L129). The kecamatan add up to 805.0 people beyond the limit, 2.5 fewer
+than the island's 807.5: those live in cells outside every kecamatan.
+
+Do section 1 again with `friction_wet`: `time_all_wet`, `alloc_all_wet`, `puskesmas_people_wet`, and `trip0_wet`
+in `kecamatan_reach`. On a normal day in the rainy season Waimangura has the most people, 92,541, then Waingapu 72,578
+and Puu Weri 65,325; Pinu Pahar's trip is 83.1 minutes, and 17 kecamatan have no one beyond the limit (ledger L129).
+
+## 2. The loss model
+
+Losing a puskesmas cannot be done the way Chapter 13 added one. Adding needs only the new site: the rest of the island
+is in `over_puskesmas` already. Taking one away changes the nearest puskesmas for everyone who went there, so the time
+from the puskesmas left must be worked out again. Chapter 10's formula still holds, with the lost one left out of its
+class:
+
+```
+min("time_other@1" - 3600, "time_remote_left@1" - 7200)
+```
+
+for a remote puskesmas lost, where `time_remote_left` is **r.cost** from the other 39 remote puskesmas. For a
+puskesmas of the other class, the two swap.
+
+Make a new model, **Model Properties** **Name** `puskesmas_loss`, **Group** `sumba`, as in Chapter 13, section 3.
+
+**Inputs.**
+
+| Input | Description | Settings |
+|---|---|---|
+| **Vector Features** | `Lost puskesmas` | **Geometry type** Point |
+| **Vector Features** | `Puskesmas of its class` | **Geometry type** Point |
+| **Raster Layer** | `Friction` | |
+| **Number** | `Limit of its class, seconds` | **Number type** Integer, **Default value** 7200 |
+| **Raster Layer** | `Time to the other class` | |
+| **Number** | `Limit of the other class, seconds` | **Number type** Integer, **Default value** 3600 |
+| **Raster Layer** | `Population` | |
+
+The two Number inputs become the variables `@limit_of_its_class_seconds` and `@limit_of_the_other_class_seconds`
+(Chapter 13, section 3).
+
+**Steps.**
+
+1. **Extract by location** (**Vector selection**), description `Puskesmas left`: **Extract features from** the
+   **Model Input** `Puskesmas of its class`; **Where the features (geometric predicate)** `disjoint`; **By comparing
+   to the features from** `Lost puskesmas`. Every puskesmas of the class except the one lost.
+2. **r.cost**, description `r.cost from the puskesmas left`: **Unit cost layer** `Friction`; **Start points** the
+   **Extracted (location)** of `Puskesmas left`; tick **Use the 'Knight's move'** and **Keep null values in output
+   raster layer**.
+3. **Fill NoData cells**: **Raster input** the **Cumulative cost** of step 2; **Fill value** 100000000, as in
+   Chapter 13: a cell no puskesmas of the class can reach any more may still be within reach of the other class.
+4. **Raster calculator**, description `Seconds past the limit without it`. **Input layers**: `Time to the other
+   class`, then the **Output raster** of `Fill NoData cells`. **Expression**, a **Pre-calculated Value**:
+
+   ```
+   'min("A@1" - ' || @limit_of_the_other_class_seconds || ', "B@1" - ' || @limit_of_its_class_seconds || ')'
+   ```
+
+   **Calculated**: `Seconds past the limit without it`, an output of the model.
+Steps 5 to 9 are steps 4 to 8 of Chapter 13's model, made the same way: **r.grow** on the result of step 4, **Warp
+(reproject)**, the **Raster calculator** `People beyond the limit`, **Raster layer statistics**, and the **Field
+calculator** `Write the count into the lost puskesmas`, whose **Input layer** is now the **Model Input** `Lost
+puskesmas`. Its result, `Lost puskesmas with the people beyond`, is the second output of the model.
+
+The model has nine steps, seven inputs and two outputs (ledger L121). **Save Model** as
+`sumba/puskesmas_loss.model3`.
+
+![The loss model in the Model Designer: seven inputs at the top, then Puskesmas left, r.cost, Fill NoData cells, the Raster calculator, r.grow, Warp, People beyond the limit, Raster layer statistics and the Field calculator, with the two outputs in green.](images/15-model.png){fig-alt="The Model Designer canvas with seven yellow input boxes in a row at the top: Lost puskesmas, Puskesmas of its class, Friction, Limit of its class, seconds, Time to the other class, Limit of the other class, seconds, and Population. Below them, white step boxes go down and to the right from Puskesmas left to Raster layer statistics, linked by curved lines; the last step, Write the count into the lost puskesmas, sits at the bottom left, linked to Lost puskesmas by a long line. Two green output boxes: one beside Seconds past the limit without it, one below the last step."}
+
+## 3. Check first: nothing lost
+
+Give the model a lost point that is no puskesmas at all: then **Puskesmas left** keeps all 40, and the result must
+be Chapter 10's. Extract Pustu Kawatu from `pustu_limit` (`"osm_id" = 2264514255`) and run the model with **Lost
+puskesmas** that one point, **Puskesmas of its class** `puskesmas_remote`, **Friction** `friction_dry`, **Time to
+the other class** `time_other`, the limits 7200 and 3600, and **Population** `sumba_population_2025`.
+
+`beyond` is 807.5, and **Seconds past the limit without it** equals `over_puskesmas` in every one of its 2,469,165
+cells. With `friction_wet` and `time_other_wet`, 4,871.8 and again every cell (ledger L121).
+
+## 4. Every puskesmas lost in turn
+
+**Run Model…** with **Iterate over this layer** on for **Lost puskesmas**, as Chapter 13 did for the candidates:
+
+- **Lost puskesmas** and **Puskesmas of its class** both `puskesmas_remote`; **Limit of its class** 7200; **Time to
+  the other class** `time_other`; **Limit of the other class** 3600; **Friction** `friction_dry`;
+- the outputs saved as `sumba/data/over_loss_remote.tif` and `sumba/data/loss_remote.gpkg`.
+
+Then again with `puskesmas_other` for both, the limits 3600 and 7200, and `time_remote`. Each run takes one puskesmas
+out of the class and leaves the rest. Merge the 60 results, drop `fid` (Chapter 13, section 5), and save as
+`loss_dry`. Do it all again with `friction_wet`, `time_other_wet` and `time_remote_wet`, saved as `loss_rainy`.
+
+![The loss model's dialog for the remote puskesmas, with Iterate over this layer pressed for Lost puskesmas. The dialog lists the inputs in alphabetical order.](images/15-run.png){fig-alt="The dialog of the model puskesmas_loss, its inputs in alphabetical order: Friction friction_dry; Limit of its class, seconds 7200; Limit of the other class, seconds 3600; Lost puskesmas puskesmas_remote with the iterate button pressed; Population sumba_population_2025; Puskesmas of its class puskesmas_remote; Time to the other class time_other; then the two outputs."}
+
+Sort `loss_dry` by `beyond`, largest first:
+
+![loss_dry sorted by beyond: KATAKA first, at 878.8 people beyond the limit, against 807.5 with every puskesmas.](images/15-losses.png){fig-alt="An attribute table with the columns kode, nama, kecamatan, kabupaten, karakteristik_wilayah, limit_min, beyond and layer, sorted by beyond: KATAKA 878.8, TANA MBANAS 873.1, NGGOA 856.5, PAMBOTA NJARA 842.5, KANANGGAR 837.2, down to BAING 809.4, then NGADU NGALA and KABUKARUDI at 807.5."}
+
+The losses that put the most people beyond the limit (ledger L121):
+
+| Lost | Class | Kecamatan | Dry season | Rainy season |
+|---|---|---|---|---|
+| Kataka | Sangat Terpencil | Kahaungu Eti | 878.8 (+71.3) | 5,539.6 (+667.8) |
+| Tana Mbanas | Sangat Terpencil | Umbu Ratu Nggay, Sumba Tengah | 873.1 (+65.6) | 4,973.5 (+101.7) |
+| Nggoa | Terpencil | Nggaha Ori Angu | 856.5 (+49.0) | 4,992.4 (+120.6) |
+| Banggawatu | Sangat Terpencil | Tabundung | 825.5 (+18.0) | 5,470.6 (+598.8) |
+| Nggongi | Sangat Terpencil | Karera | 824.0 (+16.5) | 5,246.5 (+374.7) |
+| Kananggar | Sangat Terpencil | Paberiwai | 837.2 (+29.7) | 5,212.8 (+341.0) |
+
+Kataka hurts most in both seasons. In the dry season, 14 of the 60 losses put anyone at all beyond the limit, all
+of them remote puskesmas; in the rainy season, 19 (ledger L121). For the other 46 and 41, the people who lose their
+puskesmas still have another one within its limit. No loss leaves anyone with no puskesmas at all: the people with no time stay at Chapter 10's
+423.1 and 431.6 after every loss.
+
+## 5. A disrupted day: Kataka lost
+
+Section 4 found the loss that hurts most. Now look at it the way section 1 looked at a normal day. Suppose Kataka's
+building is damaged, by an earthquake or anything else, so that for some weeks it cannot serve its people. Run
+**r.cost** again, as in section 1, from every puskesmas but Kataka:
+
+1. **Extract by expression** on `puskesmas`: `"nama" <> 'KATAKA'`, saved as `puskesmas_left`.
+2. **r.cost** from `puskesmas_left` on `friction_dry`, with both outputs: `time_left.tif` and `alloc_left.tif`.
+3. **Raster calculator**: `("time_left@1" - "time_all@1") / 60`, saved as `minutes_added.tif`.
+
+For the rainy season, do the same with `friction_wet`, against `time_all_wet`.
+
+**The whole island.** First, the normal day and the disrupted day side by side, the trip and the service areas, as
+far as the island goes:
+
+4. **Raster > Conversion > Polygonize (raster to vector)** on `alloc_all`, saved as `zones_all.gpkg`, and on
+   `alloc_left`, saved as `zones_left.gpkg`: the service areas as polygons. In **Layer Properties > Symbology**
+   give both a **Simple fill** with **Fill style** `No Brush` and a thin grey **Stroke**, so only their edges show.
+5. **Raster calculator**: `"minutes_added@1" > 0.05`, saved as `changed_cells.tif`: 1 where the trip gets longer by
+   more than 3 seconds. **Polygonize** it, **Extract by expression** `"DN" = 1`, **Vector geometry > Dissolve** and
+   **Vector geometry > Delete holes**, saved as `changed_kataka`. Give it **No Brush** and a black dashed **Stroke**.
+6. Right-click `time_all` > **Styles > Copy Style**, then right-click `time_left` > **Styles > Paste Style**, so the
+   two have the same classes. Show `time_all`, `zones_all`, `changed_kataka` and `puskesmas` on the whole island;
+   then the same with `time_left`, `zones_left` and `puskesmas_left`.
+
+![The whole island in the dry season, in the classes of the first map of section 1: (1) a normal day, (2) the day Kataka is lost. Grey lines are the service areas; the dashed line is where the trip gets longer.](images/15-kataka-island.png){fig-alt="Two maps of the whole island, one above the other, marked 1 and 2, in four colours from pale yellow (up to 30 minutes) through green and light blue to dark blue (over 120 minutes), with the puskesmas as black dots and the service areas as thin grey lines. A dashed black line encloses an area in the north-east of Sumba Timur. In map 1 that area is mostly yellow; in map 2 a cross marks Kataka inside it, most of the area has turned green, and the grey lines inside it run differently. Everywhere outside the dashed line the two maps look the same."}
+
+The trip gets longer in 341.9 of the island's 10,913.2 km², 3.1%, all inside the dashed line. Outside it, every cell keeps
+the time of the normal day: all but 12, which differ by 3 seconds or less (ledger L132). The service areas tell the
+same story. Kataka's is shared out among four neighbours, Kananggar, Tanarara, Melolo and Kambaniru; the other 55
+puskesmas keep their service areas cell for cell (ledger L133). Switch between the two maps in the **Layers**
+panel: away from the dashed line, nothing moves.
+
+**Closer in.** Inside the dashed line, the minutes added are the map of the disrupted day:
+
+![Minutes added to the trip to the nearest puskesmas when Kataka is lost, in the dry season. Outside the coloured area, nothing changes.](images/15-added.png){fig-alt="A map of north-eastern Sumba Timur with puskesmas as labelled black dots and the coast as a black line. Around the cross marking KATAKA, an area in red-orange, 10 to 20 minutes added, ringed by patches of 5 to 10 minutes and up to 5 minutes; the rest of the map is uncoloured. MELOLO lies to the south-east, KAMBATA MAPAMBUHANG to the west, WAINGAPU and KAMBANIRU on the north coast."}
+
+Outside the coloured area the trip is what it was on a normal day: the rest of Sumba does not notice the loss.
+
+**The table and the chart.** The people of each puskesmas after the loss, made as in section 1 and set against the
+normal day:
+
+7. Section 1, steps 2 to 6, with `alloc_left` and `puskesmas_left`, saved as `puskesmas_people_left`.
+8. **Join attributes by field value**: **Input layer** `puskesmas_people`, **Table field** `kode`; **Input layer 2**
+   `puskesmas_people_left`, **Table field 2** `kode`; **Layer 2 fields to copy** `sum`; **Joined field prefix**
+   `after_`. Kataka has no row in `puskesmas_people_left`, so its `after_sum` stays empty.
+9. **Field calculator**: a new decimal field `gain`, `coalesce("after_sum", 0) - "sum"`: the people each puskesmas
+   gains, and for Kataka, minus the people it loses.
+10. **Extract by expression** `abs("gain") >= 0.5`, then section 1's steps 7 to 9 with `gain` in place of `sum`:
+   the label, **Order by expression** and **Bar plot**, saved as `sumba/gain_kataka.html`.
+
+![The people each puskesmas gains when Kataka is lost, in the dry season: Kataka's people go to four neighbours.](images/15-gain.png){fig-alt="A bar chart with five bars, the Y axis People from -6000 to 4000. MELOLO (Sumba Timur) about 4,000, KANANGGAR about 2,400, KAMBANIRU a small bar under 200, TANARARA (Sumba Timur) too small to see, and KATAKA (Sumba Timur) a bar going down to about -6,600."}
+
+The people who were nearest to Kataka are the people of its zone in `alloc_all` (rainy: `alloc_all_wet`). Their trip, weighted by people, and
+where they go (ledger L122):
+
+| | Dry season | Rainy season |
+|---|---|---|
+| People who must switch | 6,587.7 | 7,962.9 |
+| Their trip before, minutes | 25.1 | 38.6 |
+| Their trip after, minutes | 38.1 | 55.6 |
+| Of them more than 60 minutes away, before | 199.9 | 981.9 |
+| Of them more than 60 minutes away, after | 261.2 | 2,971.8 |
+| Go to Melolo | 3,989.5 | 7,610.7 |
+| Go to Kananggar | 2,430.7 | 8.3 |
+| Go to Kambaniru | 165.9 | 341.8 |
+
+The rows of where they go add up, with 1.7 and 2.1 going to Tanarara, to the people who must switch. In the rainy
+season Melolo, with 26,215 people before, has 33,826 after: above the ratio of section 1.
+
+**By kecamatan.** Last, Chapter 10's view after the loss:
+
+11. **r.grow** and **Warp** (section 1, step 2) on `time_left`, and on Kataka's output of section 4: its row in
+   `loss_dry` has `layer` `loss_remote_<n>`, and its raster is `over_loss_remote_<n>.tif`. Save them as
+   `time_left_4326.tif` and `over_kataka_4326.tif`. **Run as Batch Process** does both in one dialog (Chapter 11).
+12. **Raster calculator**: `"sumba_population_2025@1" * "time_left_4326@1" / 60` as `people_x_time_left.tif`, and
+   `"sumba_population_2025@1" * ("over_kataka_4326@1" > 0)` as `people_over_kataka.tif` (Chapter 10, section 5).
+13. **Zonal statistics** (Sum) of both on `kecamatan_reach`, prefixes `t1_` and `b1_`; in the **Field Calculator** a
+    new decimal field `trip1`, `"t1_sum" / "pop_sum"`.
+14. **Select by expression** on `kecamatan_reach`: `abs("trip1" - "trip0") >= 0.05 OR abs("b1_sum" - "out_pk_sum")
+    >= 0.05`, the kecamatan whose trip or people beyond change.
+
+Three kecamatan are selected in the dry season, four in the rainy season (ledger L130):
+
+| Kecamatan | People | Trip, normal | Trip, Kataka lost | Beyond, normal | Beyond, Kataka lost |
+|---|---|---|---|---|---|
+| **Dry season** | | | | | |
+| Kahaungu Eti | 9,282 | 26.1 | 35.1 | 0.3 | 19.9 |
+| Umalulu | 16,334 | 11.8 | 11.9 | 15.6 | 54.1 |
+| Pandawai | 16,496 | 20.3 | 20.3 | 71.0 | 84.3 |
+| the other 42 | | no change | | no change | |
+| **Rainy season** | | | | | |
+| Kahaungu Eti | 9,282 | 40.1 | 54.0 | 92.8 | 486.6 |
+| Umalulu | 16,334 | 14.8 | 14.9 | 67.2 | 247.4 |
+| Paberiwai | 4,953 | 30.7 | 31.4 | 158.0 | 243.5 |
+| Pandawai | 16,496 | 24.2 | 24.2 | 165.7 | 174.0 |
+| the other 41 | | no change | | no change | |
+
+Trips in minutes, weighted by people. Kahaungu Eti, Kataka's own kecamatan, feels the loss most: in the rainy season
+its people travel 14 minutes more, and the people beyond the limit go from 92.8 to 486.6. In Pandawai the trip hardly
+moves, but more of its people end up beyond the limit: those who were near the limit already.
+
+The island hardly notices. The trip to the nearest puskesmas, weighted by people, goes from 11.76 to 11.86 minutes in
+the dry season, and from 17.21 to 17.37 in the rainy season (ledger L122). An average over 825,000 people hides 6,600.
+
+Kataka's own point came from a place name in Chapter 2 (ledger L120), so its zone is as good as that point.
+
+## 6. Waingapu lost: many people, a short way
+
+Now the opposite case. Waingapu has the most people nearest to it, 72,978. Do section 5 again with `"nama" <>
+'WAINGAPU'` (ledger L122, L130):
+
+- 72,978.3 people must switch, and their trip goes from 4.8 to 6.7 minutes;
+- 71,662.1 of them go to Kambaniru, 2,819 m away in a straight line, which goes from 31,490 people to 103,152: the
+  gain chart has one tall bar;
+- three kecamatan change: Kota Waingapu, 45,638 people, from 4.2 to 6.4 minutes, Kanatang from 10.9 to 12.8 and
+  Kambera from 4.4 to 4.7. The people beyond the limit do not change in any kecamatan, and stay at 807.5 and 4,871.8
+  on the island (ledger L121).
+
+So which loss hurts most? Counted by people beyond the limit, Kataka. Counted by people who must switch, or by the
+load on the puskesmas that takes them in, Waingapu, with eleven times as many people. A plan needs both answers.
+
+## 7. A disrupted day: a bridge lost
+
+Now suppose the loss is not a building but a bridge, brought down by a flood or an earthquake. Chapter 9's rainy
+season closed the rivers except where a road crosses on a bridge. Take one such bridge away: the river is closed
+there too. Of the 307 crossings in `river_crossings`, 76 are bridges on a trunk, primary or secondary
+road (ledger L123). The check script closed each of them in turn, one at a time, and ran Chapter 10 again. The one
+that hurts most carries the secondary road `Jalan Kenanggar - Nggongi` over the `Luku Laau`, `fid` 41. To close it
+yourself:
+
+1. **Extract by expression** on `river_crossings`: `"fid" = 41`. **Vector geometry > Buffer**, **Distance**
+   150, as for `closed_crossings` in Chapter 9.
+2. Copy `barrier.tif` to `barrier_bridge.tif` (**Raster > Conversion > Translate (convert format)**), so Chapter 9's
+   barrier is kept.
+3. **Rasterize (overwrite with fixed value)**: the buffer into `barrier_bridge`, value 1, `-at` in **Additional
+   command-line parameters**.
+4. **Raster calculator**: `"friction_wetroads@1" / ("barrier_bridge@1" = 0)`, saved as `friction_bridge.tif`.
+5. Chapter 10, sections 2 to 5, on `friction_bridge`: **r.cost** from `puskesmas_remote` and from `puskesmas_other`,
+   the `min()`, **r.grow**, **Warp**, the people beyond the limit.
+
+The circle closes 8 more cells of the barrier, 28,494 before and 28,502 after. In the rainy season, the people beyond
+the puskesmas limit go from 4,871.8 to 9,425.2: 4,553.4 more, 3,773.0 of them in Kecamatan Karera and 778.7 in Pinu
+Pahar (ledger L123). That is more than six times what the worst puskesmas lost, Kataka, does in the same season. The
+people with no time at all stay at 431.6: they can still go round, but not within the limit.
+
+A bridge takes no puskesmas away, but it can change which one is nearest. Measure it as section 5 measured Kataka:
+
+6. **r.cost** from all of `puskesmas` on `friction_bridge`, with both outputs, `time_bridge.tif` and
+   `alloc_bridge.tif`; **Raster calculator** `("time_bridge@1" - "time_all_wet@1") / 60`, saved as
+   `minutes_added_bridge.tif`.
+7. Section 5, steps 7 to 14, with `alloc_bridge` and `puskesmas` (every puskesmas keeps its zone number), against
+   the rainy normal day: `puskesmas_people_wet`, `trip0_wet` and `out_pk_wet_sum`. The people beyond after the loss
+   are the result of step 5.
+8. Section 5, steps 4 to 6, on the rainy normal day and the day the bridge is lost: `alloc_all_wet` and
+   `alloc_bridge` as `zones_all_wet` and `zones_bridge`, `minutes_added_bridge` as `changed_bridge`, `time_all_wet`
+   and `time_bridge`.
+
+![The whole island in the rainy season, in the same classes: (1) a normal day, (2) the day the bridge over the Luku Laau is lost. Grey lines are the service areas; the dashed line is where the trip gets longer.](images/15-bridge-island.png){fig-alt="Two maps of the whole island in the rainy season, one above the other, marked 1 and 2, in the same four colours, bluer than in the dry season, with the puskesmas as black dots and many thin grey service-area lines. A dashed black line encloses a small area on the south coast of Sumba Timur. In map 1 that area is mostly yellow and green; in map 2 a cross marks the bridge and the area west of it has turned dark blue. Everywhere outside the dashed line the two maps look the same."}
+
+The trip gets longer in 141.8 km², 1.3% of the island, all inside the dashed line (ledger L132). Three service areas change, Nggongi's, Lailunggi's
+and Kananggar's; the other 57 stay as they were (ledger L133). The rest of Sumba has the same rainy day as before.
+Closer in:
+
+![Minutes added to the trip to the nearest puskesmas when the bridge over the Luku Laau is lost, in the rainy season. Outside the coloured area, nothing changes.](images/15-bridge.png){fig-alt="A map of the south coast of Sumba Timur with rivers in blue and the coast as a black line. A black cross marks the bridge on a river just west of NGGONGI. West of that river and down to the coast, a large area is dark red, more than 60 minutes added, edged in places by thin bands of 20 to 60, 10 to 20 and fewer minutes; a strip east of NGGONGI along the coast is coloured too. LAILUNGGI lies to the north-west, outside the coloured area, and NGADU NGALA to the east. The rest of the map is uncoloured: no change."}
+
+The people of the cells west of the river were Nggongi's, across the bridge. Without it 4,345.1 of them are nearer
+in time to Lailunggi, whose people go from 3,286 to 7,619, and their trip goes from 42.1 minutes to 222.7. For 4,507.0
+people the trip is more than an hour longer; the farthest cells gain 296.1 minutes, the long way round (ledger L131).
+
+By kecamatan (ledger L131):
+
+| Kecamatan | People | Trip, normal | Trip, bridge lost | Beyond, normal | Beyond, bridge lost |
+|---|---|---|---|---|---|
+| Karera | 8,379 | 29.0 | 122.1 | 434.3 | 4,207.3 |
+| Pinu Pahar | 6,720 | 83.1 | 90.7 | 916.5 | 1,695.2 |
+| the other 43 | | no change | | no change | |
+
+In Karera the trip of its people goes from half an hour to two hours, and half of them end up beyond the limit. The
+island's trip goes from 17.21 to 18.22 minutes.
+
+The other bridges (ledger L123):
+
+| Bridge (`fid`) | Road | River | People beyond the limit, more |
+|---|---|---|---|
+| 41 | `Jalan Kenanggar - Nggongi` | `Luku Laau` | 4,553.4 |
+| 42 | secondary, no name | `Luku Robu` | 1,335.1 |
+| 136 | `Jalan Nggonggi - Wahang - Malahar` | `Luku Waihungu` | 1,184.9 |
+| 186 | `Jalan Melolo - Baing` | `Luku Laiwila` | 113.8 |
+| 169 | secondary, no name | `Luku Kataka` | 69.6 |
+
+Of the 76, 27 put anyone beyond the limit and 49 change nothing. These numbers lean on Chapter 9's scenario, in which
+a river in the rainy season can be crossed only by a road with a bridge tag: where people can wade or a ferry runs,
+the loss is smaller. Within that scenario, two of the three worst bridges are on roads named for Nggongi
+(`fid` 41) and Malahar (`fid` 136), both Sangat Terpencil puskesmas of Sumba Timur.
+
+## 8. Side by side
+
+The normal days and the three losses, each measured the same way (ledger L121 to L123, L129 to L131):
+
+| | People beyond the limit | Island trip, minutes | People with a new puskesmas | Kecamatan that change | Gains most |
+|---|---|---|---|---|---|
+| Normal day, dry | 807.5 | 11.76 | | | |
+| Kataka lost, dry | 878.8 | 11.86 | 6,587.7 | 3 | Melolo, 3,989.5 |
+| Waingapu lost, dry | 807.5 | 11.92 | 72,978.3 | 3 | Kambaniru, 71,662.1 |
+| Normal day, rainy | 4,871.8 | 17.21 | | | |
+| Kataka lost, rainy | 5,539.6 | 17.37 | 7,962.9 | 4 | Melolo, 7,610.7 |
+| Luku Laau bridge lost, rainy | 9,425.2 | 18.22 | 4,345.1 | 2 | Lailunggi, 4,332.4 |
+
+Every loss leaves at least 41 of the 45 kecamatan as they were on a normal day, and moves the island's trip by about
+a minute at most. Where it does change something, the change is large: Karera's trip four times as long, or one
+puskesmas with three times its people. Plans for such a loss start from the kecamatan and the puskesmas, not from the
+island's average.
+
+## 9. Check: the loss by hand
+
+The model must give what Chapter 10's steps give with the puskesmas left out. For Kataka in the dry season:
+**Extract by expression** on `puskesmas_remote`, `"nama" <> 'KATAKA'` (39 left), **r.cost**, and the **Raster
+calculator** `min("time_other@1" - 3600, "time_left@1" - 7200)`, then **r.grow**, **Warp** and the people beyond:
+878.8196, the model's 878.8. Without **Fill NoData cells** the model gives the same, in the dry and in the rainy
+season (5,539.5893): every cell can still reach a puskesmas of Kataka's class (ledger L121).
+
+And the people add up. In section 1 the people of all zones plus the people with no puskesmas make the island's
+825,475.6 (ledger L120). In sections 5 and 6 the people who switch equal the people the other puskesmas gain
+(ledger L122), and in section 7 the people Nggongi loses equal what Lailunggi and Kananggar gain, 4,345.1 (ledger
+L131). Your `gain` field says the same: the gains of each table add up to minus the one row that loses, and `gain`
+agrees within 0.05 with the people of each zone counted cell by cell (ledger L130).
+
+## Checkpoint
+
+You are ready for Chapter 16 when all of these are true:
+
+1. `puskesmas_people` has 60 puskesmas, Waingapu first with 72,978, their people add up with the 423.1 to 825,475.6,
+   and its **Bar plot** shows them largest first.
+2. `kecamatan_reach` has `trip0`, with Pinu Pahar at 43.6 minutes and Kota Waingapu at 4.2.
+3. The loss model with nothing lost gives 807.5, and `loss_dry` has Kataka first at 878.8.
+4. Losing Kataka, 6,587.7 people must switch in the dry season, their trip goes from 25.1 to 38.1 minutes, and three
+   kecamatan change. On the whole island, `changed_kataka` is the only place where the two maps differ.
+5. Losing the bridge over the Luku Laau in the rainy season, 4,345.1 people have a new nearest puskesmas, and
+   Karera's trip goes from 29.0 to 122.1 minutes.
+6. You can say why Kataka and Waingapu are both "the worst loss", and why the island's average shows neither.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The check with nothing lost does not give 807.5 | **Puskesmas left** kept the features that intersect the lost point, not the others | **Where the features** `disjoint` |
+| `puskesmas_people` has no `sum` in any row | joined `zone_1`, a whole number, to `zone`, a decimal | join to `zone_id`, made with the Field calculator as Integer |
+| The joined `sum` belongs to the wrong puskesmas | joined on `fid`: after a puskesmas is taken out, the zone and the `fid` differ | join on the sampled `zone_1` |
+| **Bar plot** stops with a message about plotly | the Python of this QGIS has no plotly | install plotly for the Python that QGIS uses; it came with the OSGeo4W install used here |
+| The bars of the chart are in no order | **Bar plot** draws the features in the order of the layer | **Order by expression** first |
+| One bar is too tall and out of order | two puskesmas share the name TANARARA, and their bars are stacked | the field `label` with the kabupaten as the category |
+| `gain` equals minus `sum` in every row | the join matched nothing: `after_sum` is empty | join on `kode`, not on `fid` or `zone_1` |
+| The dashed line of `changed_kataka` frames the whole island | **Polygonize** kept the cells of value 0 too | **Extract by expression** `"DN" = 1` before **Dissolve** |
+| The two island maps differ in colour everywhere | `time_left` has its own classes | **Styles > Copy Style** from `time_all`, then **Paste Style** |
+| Closing the bridge changes Chapter 9's results | `barrier.tif` itself was written into | copy it first, write into the copy |
+
+## What comes next
+
+Chapter 16 turns these results into maps and reports for people who will never open QGIS.

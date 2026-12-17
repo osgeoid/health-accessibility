@@ -10,24 +10,167 @@
 # tools/translations.py checks whether that translation is still up to date. Default: source-language.
 
 title:
-  en: "Tutorial template"
-  id: "Templat tutorial"
+  en: "QGIS Intermediate: Health Accessibility"
+  id: "QGIS Menengah: Aksesibilitas Kesehatan"
 
 source-language: en
 
-chapters:
-  - slug: 01-first-steps
-    title:
-      en: "First steps"
-      id: "Langkah pertama"
-    summary:
-      en: "A small notebook chapter: a table, a figure and a check, with every box this template provides"
-      id: "Bab notebook kecil: sebuah tabel, sebuah gambar, dan sebuah pemeriksaan, dengan setiap kotak yang disediakan templat ini"
+# Only chapters that have a file in en/ or id/ are listed: tools/prepare.py stops on a chapter without one.
+# A chapter with `part:` begins a new group in the sidebar and in the chapter tables of the home pages.
+# The full plan, with the chapters still to write: temp/chapters-planned.yml.
 
-  - slug: 02-writing-a-chapter
+chapters:
+- slug: 01-question-and-project
+  part:
     title:
-      en: "Writing a chapter"
-      id: "Menulis sebuah bab"
-    summary:
-      en: "The house style: structure, boxes, claims and translation. Written in English only, so the Indonesian side shows a placeholder"
-      id: "Gaya penulisan: struktur, kotak, klaim, dan terjemahan. Baru ditulis dalam bahasa Inggris, sehingga versi Indonesia menampilkan halaman pengganti"
+      en: "I. The question and the data"
+      id: "I. Pertanyaan dan data"
+    question:
+      en: "Who needs to reach care, and from where?"
+      id: "Siapa yang perlu menjangkau layanan kesehatan, dan dari mana?"
+  title:
+    en: "The question and the project"
+    id: "Pertanyaan dan proyeknya"
+  summary:
+    en: "Set the question in the words of Permenkes 19/2024, choose between two UTM zones for an island that crosses 120 E by measuring both, and start one GeoPackage for the whole tutorial"
+    id: "Merumuskan pertanyaan dengan kata-kata Permenkes 19/2024, memilih antara dua zona UTM untuk pulau yang melintasi 120 BT dengan mengukur keduanya, dan memulai satu GeoPackage untuk seluruh tutorial"
+- slug: 02-health-facilities
+  title:
+    en: "Health facilities"
+    id: "Fasilitas kesehatan"
+  summary:
+    en: "Build one layer of 60 puskesmas and 11 hospitals from the Kemenkes list, SIRS and OpenStreetMap: match names spelled differently, catch a hospital placed 1,420 km away, and record where every point came from"
+    id: "Menyusun satu layer berisi 60 puskesmas dan 11 rumah sakit dari daftar Kemenkes, SIRS, dan OpenStreetMap: mencocokkan nama yang ejaannya berbeda, menemukan rumah sakit yang titiknya 1.420 km jauhnya, dan mencatat asal setiap titik"
+- slug: 03-road-network
+  title:
+    en: "A road network that works"
+    id: "Jaringan jalan yang bisa dipakai"
+  summary:
+    en: "Turn 9,928 km of OpenStreetMap roads into one network with GRASS: cut the roads at every junction, find the 20 small pieces that connect to nothing, and check the result with a native service area"
+    id: "Mengubah 9.928 km jalan OpenStreetMap menjadi satu jaringan dengan GRASS: memotong jalan di setiap persimpangan, menemukan 20 potongan kecil yang tidak tersambung ke mana pun, dan memeriksa hasilnya dengan service area bawaan QGIS"
+- slug: 04-people-terrain-rivers
+  title:
+    en: "People, terrain and rivers"
+    id: "Penduduk, medan, dan sungai"
+  summary:
+    en: "Compare WorldPop and GHSL with the BPS totals, add up the people of every desa, put elevation and land cover on one grid in metres, and find the 106 points where a road crosses a river with no bridge mapped"
+    id: "Membandingkan WorldPop dan GHSL dengan total BPS, menjumlahkan penduduk setiap desa, menaruh ketinggian dan tutupan lahan pada satu grid dalam meter, dan menemukan 106 titik tempat jalan menyeberangi sungai tanpa jembatan yang terpetakan"
+- slug: 05-straight-line-distance
+  part:
+    title:
+      en: "II. Distance and travel time"
+      id: "II. Jarak dan waktu tempuh"
+    question:
+      en: "How long does the trip take?"
+      id: "Berapa lama perjalanannya?"
+  title:
+    en: "Straight-line distance and catchments"
+    id: "Jarak garis lurus dan wilayah layanan"
+  summary:
+    en: "Measure the straight line from every desa to its nearest puskesmas and hospital, count the people beyond 5 km three ways, draw Voronoi catchments, and check that both tools find the same puskesmas"
+    id: "Mengukur garis lurus dari setiap desa ke puskesmas dan rumah sakit terdekat, menghitung penduduk di luar 5 km dengan tiga cara, menggambar wilayah layanan Voronoi, dan memeriksa bahwa kedua alat menemukan puskesmas yang sama"
+- slug: 06-travel-on-roads
+  title:
+    en: "Travel on roads"
+    id: "Perjalanan lewat jalan"
+  summary:
+    en: "Give each road class a speed, find the fastest route from a desa to Puskesmas Kananggar, measure the time from it to every desa, and draw the roads it reaches within 30, 60 and 120 minutes"
+    id: "Memberi kecepatan untuk setiap kelas jalan, mencari rute tercepat dari sebuah desa ke Puskesmas Kananggar, mengukur waktu darinya ke setiap desa, dan menggambar jalan yang terjangkau dalam 30, 60, dan 120 menit"
+- slug: 07-nearest-facility
+  title:
+    en: "Every village to its nearest facility"
+    id: "Setiap desa ke fasilitas terdekatnya"
+  summary:
+    en: "Prepare the road network for GRASS, find the fastest trip by road from every desa to its nearest puskesmas and hospital with v.net.distance, draw catchments by road with v.net.alloc, and check the times against Chapter 6"
+    id: "Menyiapkan jaringan jalan untuk GRASS, mencari perjalanan tercepat lewat jalan dari setiap desa ke puskesmas dan rumah sakit terdekat dengan v.net.distance, menggambar wilayah layanan lewat jalan dengan v.net.alloc, dan memeriksa waktunya dengan hasil Bab 6"
+- slug: 08-walking-off-road
+  title:
+    en: "Walking off the road"
+    id: "Berjalan kaki di luar jalan"
+  summary:
+    en: "Turn slope into walking speed with Tobler's hiking function, time the walk from every cell to the nearest puskesmas with r.cost, see how friction in the wrong unit makes every trip 100 times too short, and walk uphill and downhill with r.walk"
+    id: "Mengubah kemiringan lereng menjadi kecepatan berjalan dengan fungsi hiking Tobler, menghitung waktu berjalan dari setiap sel ke puskesmas terdekat dengan r.cost, melihat bagaimana friksi dalam satuan yang salah membuat setiap perjalanan 100 kali terlalu singkat, dan berjalan naik dan turun dengan r.walk"
+- slug: 09-road-and-foot
+  title:
+    en: "Road and foot together, and the rainy season"
+    id: "Kendaraan dan jalan kaki sekaligus, serta musim hujan"
+  summary:
+    en: "Write the roads into the walking friction as seconds per cell, the fastest road winning, and time the whole island by road and foot; then a rainy season as a stated scenario, with slower minor roads and rivers that only a bridge crosses, written so that they really block"
+    id: "Menuliskan jalan ke dalam friksi berjalan kaki sebagai detik per sel, dengan jalan tercepat yang menang, dan menghitung waktu tempuh seluruh pulau dengan kendaraan dan jalan kaki; lalu musim hujan sebagai skenario yang dinyatakan, dengan jalan kecil yang lebih lambat dan sungai yang hanya bisa diseberangi lewat jembatan, ditulis agar benar-benar menghalangi"
+- slug: 10-out-of-reach
+  part:
+    title:
+      en: "III. Who is out of reach"
+      id: "III. Siapa yang tidak terjangkau"
+    question:
+      en: "Who lives beyond the limit?"
+      id: "Siapa yang tinggal di luar batas waktu?"
+  title:
+    en: "Who is out of reach"
+    id: "Siapa yang tidak terjangkau"
+  summary:
+    en: "Count the people beyond 60 or 120 minutes of a puskesmas and 2 hours of a hospital, by desa and kecamatan, in the dry and the rainy season"
+    id: "Menghitung penduduk yang berada lebih dari 60 atau 120 menit dari puskesmas dan 2 jam dari rumah sakit, per desa dan kecamatan, pada musim kemarau dan musim hujan"
+- slug: 11-how-sure
+  title:
+    en: "How sure are we"
+    id: "Seberapa yakin kita"
+  summary:
+    en: "Rerun the chain as batches with other speeds, facility points and population grids, see which input moves the count most, and get the same totals three ways: aggregates, overlay functions and a virtual layer"
+    id: "Menjalankan ulang rangkaian secara batch dengan kecepatan, titik fasilitas, dan grid penduduk yang lain, melihat masukan mana yang paling menggeser hitungan, dan mendapatkan total yang sama dengan tiga cara: agregat, fungsi overlay, dan virtual layer"
+- slug: 12-independent-check
+  title:
+    en: "Checking against an independent source"
+    id: "Memeriksa dengan sumber independen"
+  summary:
+    en: "Compare the results with the published global travel-time maps of Weiss and others (2020), map where they differ, and change one input at a time until the difference is explained"
+    id: "Membandingkan hasil dengan peta waktu tempuh global yang diterbitkan Weiss dkk. (2020), memetakan di mana keduanya berbeda, dan mengubah satu masukan demi satu masukan sampai perbedaannya terjelaskan"
+- slug: 13-model
+  part:
+    title:
+      en: "IV. Where to add one"
+      id: "IV. Di mana menambah satu"
+    question:
+      en: "Which upgrade helps most?"
+      id: "Peningkatan mana yang paling membantu?"
+  title:
+    en: "The chain as one model"
+    id: "Rangkaian sebagai satu model"
+  summary:
+    en: "Put every step from facilities to people out of reach into one Model Designer model, and run it for every pustu that could become a puskesmas"
+    id: "Menyusun setiap langkah, dari fasilitas sampai penduduk yang tidak terjangkau, menjadi satu model di Model Designer, lalu menjalankannya untuk setiap pustu yang bisa ditingkatkan menjadi puskesmas"
+- slug: 14-where-one-more
+  title:
+    en: "Where one more puskesmas helps most"
+    id: "Di mana satu puskesmas tambahan paling membantu"
+  summary:
+    en: "Choose the best upgrades one round at a time, and measure how many people each one brings within reach, in both seasons"
+    id: "Memilih peningkatan terbaik satu putaran demi satu putaran, dan mengukur berapa banyak penduduk yang menjadi terjangkau oleh setiap pilihan, pada kedua musim"
+- slug: 15-facility-lost
+  part:
+    title:
+      en: "V. When one is lost"
+      id: "V. Ketika satu hilang"
+    question:
+      en: "Which loss hurts most?"
+      id: "Kehilangan mana yang paling merugikan?"
+  title:
+    en: "When a facility is lost"
+    id: "Ketika satu fasilitas hilang"
+  summary:
+    en: "Draw a normal day as a map, a chart and a table, then take out one facility, or the bridge to it, as after an earthquake, and draw them again: who must go elsewhere, how much longer their trip becomes, which facilities take them in, and which kecamatan feel it"
+    id: "Menggambar hari biasa sebagai peta, grafik, dan tabel, lalu menghilangkan satu fasilitas, atau jembatan menuju ke sana, seperti setelah gempa bumi, dan menggambarnya lagi: siapa yang harus pergi ke tempat lain, berapa lama perjalanannya bertambah, fasilitas mana yang menampung mereka, dan kecamatan mana yang merasakannya"
+- slug: 16-maps-and-reports
+  part:
+    title:
+      en: "VI. Telling it"
+      id: "VI. Menyampaikannya"
+    question:
+      en: "How do we show it to those who decide?"
+      id: "Bagaimana menyampaikannya kepada pengambil keputusan?"
+  title:
+    en: "Maps and reports for decision makers"
+    id: "Peta dan laporan untuk pengambil keputusan"
+  summary:
+    en: "A bivariate map, an atlas with a page and charts for every kecamatan, and a package that others can run again"
+    id: "Peta bivariat, atlas dengan halaman dan grafik untuk setiap kecamatan, serta paket yang bisa dijalankan ulang oleh orang lain"

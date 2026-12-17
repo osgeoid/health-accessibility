@@ -1,0 +1,246 @@
+---
+title: "Chapter 7: Every village to its nearest facility"
+glance:
+  build: "the layers `network`, `desa_net`, `puskesmas_net`, `hospitals_net` and `desa_access` in `sumba.gpkg`: the time by road from every desa to its nearest puskesmas and hospital, and the catchments by road"
+  needs: "the project `sumba.qgz` of Chapter 6"
+  time: "about 60 minutes"
+  level: "intermediate; Chapters 1 to 6 done"
+---
+
+# Chapter 7: Every village to its nearest facility
+
+Chapter 6 timed one puskesmas, Kananggar, from every desa. To find each desa's nearest puskesmas that way you would
+run it 60 times and keep the smallest time for each desa. The GRASS tool **v.net.distance** does it in one run: from
+every point of one layer, the fastest path to the nearest point of another. This chapter runs it for the puskesmas and
+for the hospitals, draws the catchments by road with **v.net.alloc**, and checks the GRASS times for Kananggar against
+the times of Chapter 6.
+
+GRASS does not read the network the way the native tools do, and run straight from its dialog it gives times that are
+too long, for some desa by an hour. Sections 1 and 2 show why and prepare the network so that it does not happen.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- say how the GRASS network tools use a cost column, and why a point snapped into a road can double its time;
+- put points into a road network with **v.net**, and move them exactly onto its nodes with **Snap geometries to
+  layer**;
+- find the nearest facility by road for every desa with **v.net.distance**, and join its result back to the desa;
+- draw catchments by road with **v.net.alloc**;
+- check the GRASS times against the native tool of Chapter 6, and see what each preparation step is for.
+
+**Before running** this chapter, finish Chapter 6 and open `sumba/sumba.qgz`. You need `roads` with its field
+`speed`, `puskesmas`, `hospitals`, `desa_points` and `routes_kananggar`.
+
+## 1. How GRASS reads a network
+
+The GRASS network tools take a cost for each line from a column you name. The manual of **v.net.alloc** says that
+these values are the costs of whole segments, not costs per unit of length (ledger L64). So the column must hold the
+time to drive the whole line: its length divided by its speed. `roads` has `speed`; section 2 adds the time.
+
+Before it routes, the QGIS tool joins each point to the network: GRASS **v.net**, operation `connect`, with **Snap
+points to network**. It moves each point to the nearest place on the nearest line, within the **Threshold** distance,
+and cuts that line in two there (ledger L64). Two things follow:
+
+- **Points beyond the threshold are left out.** The dialog's threshold is 50 map units, here 50 m. Half of the desa
+  points are more than 192 m from a road (ledger L59).
+- **Both pieces of a cut line keep the line's number**, its category. The manual of **v.net** warns about this
+  (ledger L64). GRASS looks up the cost by category, so each piece costs as much as the whole line. A path that
+  starts on a cut line pays for the whole line, and pays again for the piece it drives.
+
+Section 6 measures what each of these does to the times. The fix is to cut the lines yourself, before GRASS does, and
+give each piece its own time.
+
+## 2. Put the points into the roads
+
+All the points that a path will start or end at go into the network at once.
+
+1. **Processing Toolbox > Vector general > Merge vector layers**: **Input layers** `desa_points`, `puskesmas` and
+   `hospitals`, **Destination CRS** EPSG:9490. The output `Merged` has 541 points: 470 desa, 60 puskesmas and 11
+   hospitals.
+2. **Processing Toolbox > GRASS > Vector (v.\*) > v.net**:
+
+| Parameter | Value |
+|---|---|
+| Input vector line layer (arcs) | `roads` |
+| Input vector point layer (nodes) | `Merged` |
+| Operation to be performed | connect |
+| Threshold for connecting centers to the network (in map unit) | 5000 |
+| Arc type | line |
+| Advanced Parameters > Snap points to network | ticked |
+
+![The v.net dialog with the Advanced Parameters open: connect, a threshold of 5000, and Snap points to network ticked.](images/07-vnet.png){fig-alt="The v.net dialog with roads as the line layer, Merged as the point layer, the operation connect, a threshold of 5000 and the arc type line; in the advanced parameters, Snap points to network is ticked."}
+
+Run it. The threshold is large on purpose: every point must reach a road, and the farthest desa point is 4,158 m
+from one (ledger L59). `Network` has 24,880 lines, 467 more than `roads`, and the same 9,656.0 km (ledger L65): the
+roads, cut where a point meets them. Save it into `sumba.gpkg` as `network`. In the GeoPackage each piece is a
+feature of its own, and when GRASS reads `network` it gives each one its own category.
+
+3. Open the Field Calculator on `network` and make a new decimal field `seconds`:
+
+```
+$length / 1000 / "speed" * 3600
+```
+
+It is Chapter 6's length / speed, in seconds rather than minutes, measured on the ellipsoid like the native tools.
+Seconds, because GRASS keeps each line's cost to three decimals and drops the rest: in minutes that loses up to 0.06
+seconds a line, and up to 26 seconds on a long path; in seconds it loses less than half a second (ledger L67).
+
+4. The points are still where they were, off the roads. If GRASS snaps them again, it cuts the lines again, and the
+   pieces share a category again. So move each point exactly onto the end of a line, where there is nothing left to
+   cut. **Processing Toolbox > Vector geometry > Snap geometries to layer**, three times:
+
+| Parameter | Value |
+|---|---|
+| Input layer | `desa_points` (then `puskesmas`, then `hospitals`) |
+| Reference layer | `network` |
+| Tolerance | 5000 |
+| Behavior | Prefer aligning nodes, don't insert new vertices |
+
+Save the outputs into `sumba.gpkg` as `desa_net`, `puskesmas_net` and `hospitals_net`. Every one of the 541 points now
+sits exactly on the end of a line of `network` (ledger L66). The desa points moved by a median of
+192.5 m and at most 4,158.3 m, the puskesmas by up to 2,801.9 m, and the hospitals by up to 71.1 m. As in Chapter 6,
+the walk from the point to the road is free; Chapters 8 and 9 price it.
+
+## 3. Every desa to its nearest puskesmas
+
+**Processing Toolbox > GRASS > Vector (v.\*) > v.net.distance**:
+
+| Parameter | Value |
+|---|---|
+| Input vector line layer (network) | `network` |
+| Input vector from points layer (from) | `desa_net` |
+| Input vector to layer (to) | `puskesmas_net` |
+| Threshold for connecting nodes to the network (in map unit) | 1 |
+| Advanced Parameters > Arc forward/both direction(s) cost column (number) | `seconds` |
+| Advanced Parameters > Write each output path as one line, not as original input segments | ticked |
+
+![The v.net.distance dialog, scrolled down to its Advanced Parameters: seconds as the cost column, and each path written as one line.](images/07-distance.png){fig-alt="The lower part of the v.net.distance dialog: in the advanced parameters, the arc forward cost column is seconds, the backward and node cost columns are empty, and Write each output path as one line is ticked."}
+
+The points are on the network now, so a threshold of 1 m is enough. With no backward cost column, each line costs
+the same in both directions, as in Chapter 6. Run it.
+
+`Network_Distance` holds one path for each desa it could route, with three fields: `cat`, the number of the desa;
+`tcat`, the number of its nearest puskesmas; and `dist`, the time in seconds, because the cost column is in seconds.
+It also holds a point, with an empty `cat`, for each of those desa: 932 features in all, 466 lines and 466 points
+(ledger L68). The joins below use `cat`, so they skip the points. Eleven desa have `dist` 0 and an empty line: their
+point and their puskesmas's point snapped to the same node, as did Waimangura and Puskesmas Waimangura.
+GRASS numbers the points 1, 2, 3 in the order of their layer, which is the `fid` of a layer just saved into a
+GeoPackage (ledger L68). 466 desa have a path. The four without one are Winumuru, Praisalura, Mau Hau and Maidang, the
+same four that Chapter 6 could not reach from Kananggar: their roads are cut off from the rest.
+
+Bring the result back to the desa with **Vector general > Join attributes by field value**, twice:
+
+| Parameter | First join | Second join |
+|---|---|---|
+| Input layer | `desa_net` | the first join's output |
+| Table field | `fid` | `pk_tcat` |
+| Input layer 2 | `Network_Distance` | `puskesmas_net` |
+| Table field 2 | `cat` | `fid` |
+| Layer 2 fields to copy | `tcat`, `dist` | `nama` |
+| Join type | Take attributes of the first matching feature only (one-to-one) | the same |
+| Joined field prefix | `pk_` | `pk_` |
+
+Each desa now has `pk_tcat`, `pk_dist` and `pk_nama`, the name of its nearest puskesmas by road. Add a decimal field
+`pk_min` with `"pk_dist" / 60`, for minutes.
+
+![The time by road from each desa to its nearest puskesmas (triangles), in minutes.](images/07-nearest-puskesmas.png){fig-alt="A map of Sumba with grey roads, black triangles for the puskesmas, and a dot for each desa coloured by minutes to its nearest puskesmas: most dots are pale, under 15 minutes; a few darker dots, over 30 minutes, lie far from the triangles, and two dots are dark red, over 60 minutes."}
+
+The median desa is 10.0 minutes from its nearest puskesmas by road. 25 desa, with 24,696 people (3.0%), are more than
+30 minutes away, and 2, with 2,545 people, more than 60. The longest trip is 74.0 minutes, from Marada Mundi to
+Puskesmas Waingapu (ledger L68). These are drive times from the point where the desa meets the road.
+
+## 4. And to its nearest hospital
+
+Run **v.net.distance** again with `hospitals_net` as the to layer, and join the result the same way, with the prefix
+`rs_` and `hospitals_net` in the second join. Add `rs_min` with `"rs_dist" / 60`. Save the result into `sumba.gpkg`
+as `desa_access`.
+
+![The time by road from each desa to its nearest hospital (squares), in minutes.](images/07-nearest-hospital.png){fig-alt="A map of Sumba with grey roads, black squares for the eleven hospitals, and a dot for each desa coloured by minutes to its nearest hospital: pale dots around the squares, darker dots between them, and the darkest dots, over 90 minutes, mostly in the south-east, far from any square."}
+
+The median desa is 30.4 minutes from a hospital. 74 desa, with 78,433 people (9.5%), are more than 60 minutes away,
+14 (16,602 people) more than 90, and one, Hambawutang, 129.1 minutes from RS Kristen Lindimara (ledger L69).
+
+The nearest by road is not always the nearest in a straight line. Against the nearest puskesmas that **Distance to
+nearest hub** finds in Chapter 5, `pk_nama` differs for 128 desa, with 214,488 people. For hospitals they differ for
+85 desa, with 142,687 people (ledger L70). Kananggar is the nearest puskesmas in a straight line for nine desa, and by
+road for twelve. Every puskesmas is the nearest by road for at least one desa, except Kanatang (ledger L70).
+
+## 5. Catchments by road
+
+Chapter 5 drew Voronoi catchments: each place goes to the puskesmas nearest in a straight line. **v.net.alloc** does
+the same along the roads: each line goes to the puskesmas it is fastest to reach.
+
+**Processing Toolbox > GRASS > Vector (v.\*) > v.net.alloc**: **Input vector line layer (arcs)** `network`,
+**Centers point layer (nodes)** `puskesmas_net`, **Threshold** 1, **Use costs from centers or costs to centers**
+from, and in the advanced parameters, **Arc forward/both direction(s) cost column** `seconds`. Run it. The output
+`Network Alloction` (the tool spells it so) has one field, `cat`: the number of the puskesmas each line belongs to. Style it
+**Categorized** on `cat`, with random colours:
+
+![The roads by the puskesmas they are fastest to reach: one colour for each of the 60 catchments.](images/07-alloc.png){fig-alt="A map of Sumba drawn only with roads, each coloured by its catchment, with black dots for the puskesmas; patches of colour of very different sizes surround each dot."}
+
+The 60 catchments cover 9,605.7 km of road (ledger L71): the connected network, the same 9,605.7 km that Kananggar's
+service area reached in Chapter 6 with no time limit. The cut-off pieces belong to no puskesmas. Catchments by road
+are not Voronoi cells: a road can lead past one puskesmas to another, and a fast road pulls its catchment far along
+it.
+
+## 6. Check: Kananggar against Chapter 6
+
+`routes_kananggar` holds Chapter 6's time from Kananggar to every desa, by the native tool. Now get the same from
+GRASS.
+
+1. **Vector selection > Extract by attribute**: **Input layer** `puskesmas_net`, **Selection attribute** `nama`,
+   **Operator** `=`, **Value** `KANANGGAR`.
+2. **v.net.distance** as in section 3, with `desa_net` as the from layer and the extracted Kananggar as the to layer.
+   Each desa now has its time to Kananggar, nearest or not.
+3. **Join attributes by field value**: **Input layer** `routes_kananggar`, **Table field** `fid`, **Input layer 2**
+   the new `Network_Distance`, **Table field 2** `cat`, **Layer 2 fields to copy** `dist`, one-to-one, no prefix.
+   `routes_kananggar` lists the desa in the same order as `desa_points`, so its `fid` is the GRASS `cat` too
+   (ledger L72).
+4. In the Field Calculator, add a decimal field `diff` with `"dist" - "cost" * 3600`: GRASS seconds minus native
+   hours turned to seconds. Sort the table on `diff`:
+
+![The joined table sorted on diff: GRASS minus native, in seconds.](images/07-check.png){fig-alt="The attribute table of the joined layer with the columns desa, kecamatan, cost, dist and diff, sorted on diff; every value of diff is a fraction of a second below zero."}
+
+For all 466 desa with a time, GRASS and the native tool agree to within half a second; GRASS is never longer, and at
+most 0.42 seconds shorter (ledger L72). That is the three-decimal cut of section 2: each line can lose up to a
+thousandth of a second, and a path to Kananggar runs along a median of 619 lines of `network`
+(ledger L67). The four desa without a time are the same in
+both.
+
+What each step of section 2 is for, measured on the same 466 desa (ledger L72):
+
+| Left out | Desa with a time | GRASS minus Chapter 6 |
+|---|---|---|
+| nothing | 466 | -0.42 to 0.00 seconds |
+| seconds: the cost in minutes | 466 | -25.9 to -0.2 seconds |
+| **Snap geometries to layer**: `desa_points` and threshold 5000 | 466 | median +16 seconds, up to +14.0 minutes |
+| **v.net** and the snap: `roads`, `desa_points`, threshold 5000 | 466 | median +7.9 minutes, up to +66.0 minutes |
+| as above, threshold left at 50 | 81 | median +1.7 minutes, up to +18.4 minutes |
+
+Run straight from the dialog, the tool routes 81 desa, and every one of their times is too long, by 18 seconds to 18
+minutes. Each step of section 2 removes one cause.
+
+## Checkpoint
+
+You are ready for Chapter 8 when all of these are true:
+
+1. `sumba.gpkg` holds `network` (24,880 lines with `seconds`), `desa_net`, `puskesmas_net` and `hospitals_net`.
+2. `desa_access` has `pk_min` and `rs_min` for 466 desa, and NULL for Winumuru, Praisalura, Mau Hau and Maidang.
+3. The median desa is 10.0 minutes from its nearest puskesmas and 30.4 minutes from its nearest hospital.
+4. Your `Network Alloction` has 60 values of `cat`.
+5. GRASS and Chapter 6 agree on Kananggar to within a second for every desa.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| v.net.distance routes only some of the desa | the threshold is smaller than the distance from the points to the network | snap the points onto `network` (section 2), or raise the threshold |
+| The times are minutes too long, most of all for desa far from a road | GRASS cut the roads at the points, and each piece costs the whole line | build `network` with v.net and give it its own `seconds` (section 2) |
+| The times are a few seconds too short | the cost is in minutes, and GRASS keeps three decimals | use `seconds` |
+| `dist` is in the thousands | it is in seconds | divide by 60 |
+| The joined names do not match the desa | the join used a field other than `fid`, or the layer was not saved fresh into the GeoPackage | join `fid` to `cat` on the layer you gave GRASS |
+| Half of `Network_Distance` has an empty `cat` | those are the desa points, written next to the paths | leave them: the joins on `cat` skip them |
+
+## What comes next
+
+Every time so far starts where the desa meets the road; the walk there is free, and some desa points are 4 km from a
+road. Chapter 8 prices that walk: it turns slope and land cover into walking time and compares two GRASS tools for it.

@@ -1,0 +1,286 @@
+---
+title: "Chapter 13: The chain as one model"
+glance:
+  build: "`pustu_upgrade.model3`, a model of eight steps from one candidate site to the people still beyond the puskesmas limit, its check against Chapter 10, and `pustu_results`: the 39 pustu of OpenStreetMap, each with the people still beyond the limit if it alone became a puskesmas"
+  needs: "the project `sumba.qgz` of Chapter 10, with `friction_dry.tif` (Chapter 9), `over_puskesmas.tif`, `puskesmas_remote` and `puskesmas_other` (Chapter 10), `osm_health` (Chapter 2) and `sumba_population_2025` (Chapter 4)"
+  time: "about 90 minutes, of which about 17 are QGIS running the model 39 times"
+  level: "intermediate; Chapters 1 to 10 done"
+---
+
+# Chapter 13: The chain as one model
+
+Part III counted the people out of reach. Part IV asks where one more puskesmas would help most. The candidates are
+the pustu (*puskesmas pembantu*) mapped in OpenStreetMap, and the change tested is making one of them a puskesmas.
+That is a choice of this tutorial, not a plan of any district.
+
+Testing one pustu means the tools of Chapter 10 again: **r.cost**, **Raster calculator**, **r.grow**, **Warp**,
+**Raster calculator** and **Raster layer statistics**. For 39 pustu that is 234 runs. The **Model Designer** joins
+the tools once into a model, which then runs like any other tool, and **Iterate over this layer** runs it once for
+every feature of a layer.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- open the **Model Designer**, add model inputs, and add tools from its **Toolbox** panel;
+- feed each step from a **Model Input**, an **Algorithm Output** or a **Pre-calculated Value**;
+- make a step's result an output of the model, and leave the others temporary;
+- run a model, and run it once for each feature of a layer with **Iterate over this layer**;
+- merge the results of the runs into one layer;
+- check a model on a case whose answer is known, and against the same steps run one by one.
+
+**Before running** this chapter, finish Chapter 10 and open `sumba/sumba.qgz`. You need in `sumba/data` the files
+`friction_dry.tif` (Chapter 9) and `over_puskesmas.tif` (Chapter 10, before **r.grow**); in `sumba.gpkg` the layers
+`puskesmas`, `puskesmas_remote` and `puskesmas_other` (Chapter 10); and the layers `osm_health` (Chapter 2) and
+`sumba_population_2025` (Chapter 4).
+
+## 1. The candidates
+
+**Processing Toolbox > Vector selection > Extract by expression**, **Input layer** `osm_health`, **Expression**:
+
+```
+regexp_match(lower("name"), 'pustu|pembantu')
+```
+
+saved to `sumba.gpkg` as `pustu`: 39 features (ledger L112). Among them are `Pustu Kawatu`, `PUSKESMAS PEMBANTU TOTOK`,
+five named only `Pustu` and three named only `Puskesmas Pembantu`. None of them is among the puskesmas: the expression
+of Chapter 2 left out every name with `pembantu` (ledger L26). Names with *polindes* or *poskesdes* are left out
+here; this chapter tests pustu only.
+
+OpenStreetMap holds the pustu that someone has mapped. How many pustu Sumba has is not in the data of this tutorial,
+so the 39 are the pustu we can place, not all the pustu there are.
+
+Chapter 2 found puskesmas mapped twice. Look for the same here: **Vector general > Join attributes by nearest** with
+`pustu` as both **Input layer** and **Input layer 2**, **Layer 2 fields to copy** `osm_id` and `name`, **Joined field
+prefix** `near_`, **Maximum nearest neighbors** 1 and **Maximum distance** 50 meters. The tool skips each feature
+itself, so a row with a `near_name` has another pustu within 50 m. Four pairs do (ledger L112):
+
+- `Pustu Pr.Kareha` twice, 11 m apart, and `Pustu Kadahang` twice, 7 m apart;
+- `Pustu Makamenggit` and a `Pustu` 1 m apart;
+- `Pustu Weekarou` and `Pustu BTN Wee Karou`, 26 m apart.
+
+Keep all 39. Each pair should come out with the same answer, or almost, which is a small check for free.
+
+### The limit of a pustu
+
+A puskesmas has a limit of 60 or 120 minutes from the class of its area, `karakteristik_wilayah` (Chapter 10). A pustu
+has no class. This tutorial gives each pustu the class of the nearest puskesmas: **Join attributes by nearest**,
+**Input layer** `pustu`, **Input layer 2** `puskesmas`, **Layer 2 fields to copy** `nama` and
+`karakteristik_wilayah`, **Joined field prefix** `pk_`, **Maximum nearest neighbors** 1, saved as `pustu_limit`. The
+field `distance` holds the meters to that puskesmas: a median of 5,043 m, from 285 m (`Pustu Kori`, beside puskesmas
+Kori) to 11,841 m (ledger L112).
+
+Then, as in Chapter 10, **Extract by expression** on `pustu_limit`:
+
+```
+"pk_karakteristik_wilayah" IN ('Terpencil', 'Sangat Terpencil')
+```
+
+saved as `pustu_remote`: 27 pustu, which get 120 minutes. With `IN ('Perkotaan', 'Perdesaan')`, saved as
+`pustu_other`: 12, which get 60 (ledger L112).
+
+![The 39 pustu of OpenStreetMap (triangles) and the 60 puskesmas (circles).](images/13-pustu.png){fig-alt="A map of Sumba with the four kabupaten outlined. Blue circles mark the puskesmas and red triangles the pustu, which are spread over the island between the puskesmas."}
+
+## 2. What one more puskesmas changes
+
+Chapter 10 made `over_puskesmas` with
+
+```
+min("time_other@1" - 3600, "time_remote@1" - 7200)
+```
+
+where `time_remote` is the time from every cell to the nearest remote puskesmas. A pustu made into a remote puskesmas
+joins that set, and the time to the nearest of the set becomes the smaller of the old time and the time to the new
+one. So the new seconds past the limit are
+
+```
+min("over_puskesmas@1", "time_candidate@1" - 7200)
+```
+
+where `time_candidate` is **r.cost** from the candidate alone. One **r.cost** run is enough, because the rest of the
+island is in `over_puskesmas` already. A pustu of `pustu_other` gets `- 3600` in place of `- 7200`. The rest is
+Chapter 10 again: **r.grow** by 2.5 cells, **Warp** onto the population grid, the people in cells above 0, and their
+sum.
+
+One gap needs filling first. Where the candidate cannot be reached at all, `time_candidate` has no value, and in the
+Raster calculator a cell with no value in any layer gives no value: the people there would drop out of the count. In
+the dry season every pustu reaches the same cells as the puskesmas, and it makes no difference. In the rainy season
+the closed rivers of Chapter 9 cut the island into pieces, and a pustu reaches only its own piece. **Fill NoData
+cells** gives those cells a time far past any limit, so `min()` keeps the old value there (ledger L113).
+
+## 3. Build the model
+
+**Processing > Model Designer…** opens an empty model. In the **Model Properties** panel type **Name**
+`pustu_upgrade` and **Group** `sumba`.
+
+**Inputs.** From the **Inputs** panel, drag each of these onto the canvas, and fill in its dialog:
+
+| Input | Description | Settings |
+|---|---|---|
+| **Vector Features** | `Candidate` | **Geometry type** Point |
+| **Raster Layer** | `Friction` | |
+| **Raster Layer** | `Seconds past the limit now` | |
+| **Number** | `Limit for the candidate, seconds` | **Number type** Integer, **Default value** 7200 |
+| **Raster Layer** | `Population` | |
+
+The model names each input after its description: in lower case, with the comma left out and an underscore for each
+space (ledger L113). The Number input becomes `limit_for_the_candidate_seconds`, and the steps below can use its value
+as the variable `@limit_for_the_candidate_seconds`.
+
+**Steps.** From the **Toolbox** panel (the tab beside **Inputs**), drag each tool onto the canvas. In its dialog, each setting has a button on
+its left that says where the value comes from: **Value**, typed as in any dialog; **Model Input**; **Algorithm
+Output**, a result of an earlier step; or **Pre-calculated Value**, an expression the model works out before the step
+runs. Type the **Description** at the top as given here, because the model names its variables after it. Leave each
+output empty unless a name is given: an empty output is temporary and lives only while the model runs, and a name
+(where the box says **[Enter name if this is a final result]**) makes it an output of the model.
+
+1. **r.cost**, description `r.cost from the candidate`: **Unit cost layer** the **Model Input** `Friction`; **Start
+   points** `Candidate`; tick **Use the 'Knight's move'** and **Keep null values in output raster layer**.
+2. **Fill NoData cells** (**Raster tools**): **Raster input** the **Cumulative cost** of `r.cost from the
+   candidate`; **Fill value** 100000000, seconds, about three years.
+3. **Raster calculator** (**Raster analysis**), description `Seconds past the limit with the candidate`. In the Model
+   Designer this tool calls its layers `A`, `B`, `C` in the order of **Input layers** (ledger L113). **Input
+   layers**: `Seconds past the limit now`, then the **Output raster** of `Fill NoData cells`. **Expression**:
+   a **Pre-calculated Value**,
+
+   ```
+   'min("A@1", "B@1" - ' || @limit_for_the_candidate_seconds || ')'
+   ```
+
+   which joins pieces of text around the value of the Number input: with 7200 it gives `min("A@1", "B@1" - 7200)`.
+   **Calculated**: `Seconds past the limit with the candidate`, an output of the model.
+4. **r.grow**, description `r.grow 2.5 cells`: **input raster layer** the **Calculated** of step 3; **Radius of buffer
+   in raster cells** 2.5; **Metric** euclidean.
+5. **Warp (reproject)**, description `Warp onto the population grid`: **Input layer** the **Expanded** of step 4;
+   **Target CRS** EPSG:4326; **Resampling method to use** **Nearest Neighbour**; **Output file resolution in target
+   georeferenced units** 0.00083333333; **Georeferenced extents of output file to be created** the **Model Input**
+   `Population`; **CRS of the target raster extent** EPSG:4326.
+6. **Raster calculator**, description `People beyond the limit`: **Input layers** `Population`, then the
+   **Reprojected** of step 5; **Expression** `"A@1" * ("B@1" > 0)`; **Output CRS** EPSG:4326 (ledger L91).
+7. **Raster layer statistics**: **Input layer** the **Calculated** of step 6. Keep the description `Raster layer
+   statistics`.
+8. **Field calculator**, description `Write the count into the candidate`: **Input layer** `Candidate`; **Field
+   name** `beyond`; **Result field type** Decimal (double); **Result field length** 12; **Result field precision** 1;
+   **Formula** a **Pre-calculated Value**, `@Raster_layer_statistics_SUM`; **Calculated**: `Candidate with the people
+   beyond`, an output of the model.
+
+Each result of a step is a variable of the model, named after the step's description and the result:
+`Raster layer statistics` and its **Sum** make `@Raster_layer_statistics_SUM` (ledger L113). The model works out a
+**Pre-calculated Value** itself, so it knows that variable. A **Formula** typed as a plain **Value** goes to the
+**Field calculator** as it is, and the Field calculator does not know the model's variables: `beyond` comes out NULL
+(ledger L113).
+
+![The model in the Model Designer: five inputs at the top, then r.cost, Fill NoData cells, the two Raster calculators, r.grow, Warp, Raster layer statistics and the Field calculator, with the two outputs.](images/13-model.png){fig-alt="The Model Designer window. Five yellow input boxes in a row at the top: Candidate, Friction, Seconds past the limit now, Limit for the candidate, seconds, and Population. Below them the steps go down the canvas: r.cost from the candidate, Fill NoData cells, Seconds past the limit with the candidate, r.grow 2.5 cells, Warp onto the population grid, People beyond the limit, Raster layer statistics and Write the count into the candidate, joined by lines from each Out to the next In. Two green boxes are the outputs of the model. On the left, the Inputs panel and Model Properties with Name pustu_upgrade and Group sumba."}
+
+The model has eight steps, five inputs and two outputs (ledger L113). **Save Model** as `sumba/pustu_upgrade.model3`. To keep it in the **Processing Toolbox**, use the toolbox's
+**Models** button > **Add Model to Toolbox…**; from the designer, **Run Model…** runs it as well.
+
+## 4. Check first: a puskesmas that is there already
+
+Before trusting the model with pustu, give it a candidate whose answer is known: a puskesmas that is already in
+`over_puskesmas`. Adding it changes nothing, so the model must give the count of Chapter 10.
+
+**Extract by expression** on `puskesmas_remote` with `"nama" = 'NGGOA'`, kept as a temporary layer. Then **Run
+Model…**:
+
+- **Candidate** that layer; **Friction** `friction_dry`; **Seconds past the limit now** `over_puskesmas`;
+  **Limit for the candidate, seconds** 7200; **Population** `sumba_population_2025`;
+- **Seconds past the limit with the candidate** saved as `sumba/data/over_check.tif`, and **Candidate with the
+  people beyond** as `sumba/data/result_check.gpkg`.
+
+`beyond` is 807.5, the people beyond the puskesmas limit in the dry season in Chapter 10, and `over_check` equals
+`over_puskesmas` in every one of its 2,469,165 cells (ledger L114). The model does what the steps did.
+
+## 5. Every pustu
+
+**Run Model…** again, with **Candidate** `pustu_remote` and **Limit for the candidate, seconds** 7200. At the right
+of **Candidate** is a button with green arrows: **Iterate over this layer, creating a separate output for every
+feature in the layer**. Switch it on. Save the two outputs as `sumba/data/over_remote.tif` and
+`sumba/data/result_remote.gpkg`.
+
+![The model's dialog, with pustu_remote as the candidate and the iterate button on.](images/13-run.png){fig-alt="The dialog of the model. Candidate is pustu_remote, and the button with green arrows at its right is pressed. Below: Friction friction_dry, Limit for the candidate, seconds 7200, Seconds past the limit now over_puskesmas, Population sumba_population_2025, then the two outputs, Seconds past the limit with the candidate and Candidate with the people beyond, both still temporary."}
+
+QGIS runs the model once for each of the 27 features, and numbers the outputs from 0: `result_remote_0.gpkg` to
+`result_remote_26.gpkg` (ledger L115). Then run it once more with **Candidate** `pustu_other`, **Limit** 3600, and
+the outputs `over_other.tif` and `result_other.gpkg`: 12 more files. On the computer used for the check, each run
+took about 25 seconds, 17 minutes for all 39 (ledger L115).
+
+**Vector general > Merge vector layers**, with the 39 `result_` files as **Input layers** and **Destination CRS**
+EPSG:9490, then **Vector table > Drop field(s)** `fid` (Chapter 12: each file numbers its features from 1), saved as
+`pustu_results`. Its field `layer` says which run each row came from.
+
+## 6. Which pustu helps most
+
+Open the attribute table of `pustu_results` and sort by `beyond`, smallest first. Each row answers one question: if
+this pustu alone became a puskesmas, how many people would still be beyond the puskesmas limit in the dry season, of
+the 807.5 in Chapter 10?
+
+| Pustu | Kecamatan | Nearest puskesmas | People still beyond |
+|---|---|---|---|
+| Pustu Kawatu | Matawai La Pawu | Tanarara (*Sangat Terpencil*) | 760.2 |
+| `Puskesmas Pembantu` (OSM way 534610234) | Kota Waingapu | Pambota Njara (*Terpencil*) | 760.5 |
+| Pustu Maradamundi | Kambata Mapambuhang | Kambata Mapambuhang (*Sangat Terpencil*) | 782.0 |
+| `Pustu` (OSM node 2172833159) | Kambera | Kambata Mapambuhang (*Sangat Terpencil*) | 783.7 |
+| Pustu Makamenggit, and the `Pustu` 1 m away | Nggaha Ori Angu | Nggoa (*Terpencil*) | 789.1 |
+| Pustu Pr.Kareha, both | Tabundung | Malahar (*Sangat Terpencil*) | 793.8 |
+
+All of them are in Sumba Timur (ledger L115). The best single pustu brings 47 of the 808 people within reach.
+27 of the 39 leave the count at 807.5: the people near them are within reach of a puskesmas already, so a new one
+there moves no one across the limit. None makes it larger, as none can. The pairs of section 1 come out the same
+(ledger L115).
+
+![The pustu coloured by the people still beyond the limit if each became a puskesmas, dry season; the names are those below 790.](images/13-results.png){fig-alt="A map of Sumba with the puskesmas as blue circles and the 39 pustu as triangles. Most triangles are grey, 807.5: no change, including every one in the west of the island. The coloured ones are all in Sumba Timur: dark green and labelled Pustu Kawatu in the south and Puskesmas Pembantu in the north, light green Pustu Maradamundi and two named Pustu, and a few pale yellow ones."}
+
+![The attribute table of pustu_results, sorted by beyond.](images/13-table.png){fig-alt="The attribute table of pustu_results sorted by the field beyond, smallest first. The columns shown are osm_id, name, pk_nama, pk_karakteristik_wilayah, beyond and layer. The first rows are Pustu Kawatu 760.2 from result_remote_4, Puskesmas Pembantu 760.5 and Pustu Maradamundi 782; from the thirteenth row on, beyond is 807.5."}
+
+These numbers are small because the dry season leaves few people beyond the puskesmas limit: 808, 0.10% of the
+island (Chapter 10, ledger L92). The rainy season leaves 4,872. Chapter 14 runs this same model on `friction_wet` and
+`over_puskesmas_wet`, without changing a step.
+
+The counts also do not simply add up. Two pustu can bring the same people within reach, and those people would be
+counted twice. To choose a second upgrade, `over_puskesmas` must first take in the first one,
+which is the output `Seconds past the limit with the candidate`. Chapter 14 does that, one round at a time.
+
+## 7. Check: the model against the steps
+
+Section 4 checked the model on a case where nothing changes. The last check is a case where something does: Pustu
+Kawatu, run tool by tool as in Chapter 10.
+
+1. **Extract by expression** on `pustu_limit` with `"name" = 'Pustu Kawatu'`.
+2. **r.cost** on `friction_dry` from it, **Use the 'Knight's move'** and **Keep null values** ticked, saved as
+   `time_kawatu.tif`.
+3. **Raster calculator**: `min("over_puskesmas@1", "time_kawatu@1" - 7200)`, saved as `over_kawatu.tif`.
+4. **r.grow**, radius 2.5; **Warp** onto the population grid as in Chapter 10, section 4; **Raster calculator**
+   `"sumba_population_2025@1" * ("over_kawatu_grown_4326@1" > 0)`.
+5. **Raster layer statistics**: **Sum** 760.2036.
+
+The model's field holds 760.2, the same number to its one decimal (ledger L116). The model and the steps agree on a
+pustu as on a puskesmas.
+
+## Checkpoint
+
+You are ready for Chapter 14 when all of these are true:
+
+1. `pustu` has 39 features: 27 in `pustu_remote` and 12 in `pustu_other`.
+2. `pustu_upgrade.model3` runs, and with puskesmas Nggoa as the candidate gives `beyond` 807.5.
+3. `pustu_results` has 39 rows, none above 807.5, with Pustu Kawatu first at 760.2.
+4. You can say why one **r.cost** from the candidate is enough, and why the counts of two upgrades do not add up.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `beyond` is NULL | **Formula** of the Field calculator typed as a plain **Value** | make it a **Pre-calculated Value**, `@Raster_layer_statistics_SUM` |
+| The Raster calculator step fails with an expression error | the Number input has another description, so its variable has another name | give the Number input the description `Limit for the candidate, seconds` exactly, or change the variable to match |
+| `beyond` is NULL, with a **Pre-calculated Value** | the statistics step has another description, so its variable has another name | set the description back to `Raster layer statistics`, or change the name in the **Formula** to match |
+| The first Raster calculator gives no output, or the wrong one | layer names typed in the expression | inside the model the layers are `"A@1"`, `"B@1"`, in the order of **Input layers** |
+| In the rainy season a pustu leaves almost no one beyond the limit, or 0 | **Fill NoData cells** left out | add it between **r.cost** and the Raster calculator |
+| Only one result file | **Iterate over this layer** was off | switch it on at the right of **Candidate** |
+| The check gives about 821 instead of 807.5 | **Output CRS** of step 6 set to EPSG:9490 | EPSG:4326 (ledger L91) |
+| `over_check` differs from `over_puskesmas` | **Seconds past the limit now** given another raster, such as `over_puskesmas_grown` | give `over_puskesmas`, before **r.grow**: the model grows it |
+| Saving `pustu_results` fails with `UNIQUE constraint failed` | each result file numbers its features from 1 | **Drop field(s)** `fid` first (Chapter 12) |
+
+## What comes next
+
+The model answers one candidate at a time. Chapter 14 uses its results to pick upgrades round by round: the best
+pustu, then `over_puskesmas` with it included, then the best pustu again, in the dry and the rainy season. A model
+cannot feed its result back into its own input, so the rounds are run by hand, which is also where the choices can be
+looked at.

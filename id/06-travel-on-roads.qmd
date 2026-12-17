@@ -1,0 +1,280 @@
+---
+title: "Bab 6: Perjalanan lewat jalan"
+glance:
+  build: "field `speed` pada `roads`, layer `routes_kananggar` di `sumba.gpkg`, dan area yang dijangkau Puskesmas Kananggar dalam 30, 60, dan 120 menit"
+  needs: "proyek `sumba.qgz` dari Bab 5"
+  time: "sekitar 45 menit"
+  level: "menengah; Bab 1 sampai 5 sudah selesai"
+translated-from: 8924184a3bfc
+---
+
+# Bab 6: Perjalanan lewat jalan
+
+Bab 5 mengukur garis lurus. Padahal orang bepergian lewat jalan, dan jalan punya kecepatan. Bab ini memberi kecepatan
+untuk setiap kelas jalan dari Bab 3, mencari rute tercepat dari satu desa ke puskesmasnya, mengukur waktu dari
+puskesmas itu ke setiap desa di pulau ini, dan menggambar jalan yang terjangkau darinya dalam 30, 60, dan 120 menit.
+Semuanya memakai tool **Network analysis** (analisis jaringan) QGIS untuk satu fasilitas; Bab 7 mengerjakan semua desa
+dan semua fasilitas sekaligus.
+
+Fasilitasnya adalah Puskesmas Kananggar, di Kecamatan Paberiwai, Sumba Timur. Daftar KMK menggolongkannya Sangat
+Terpencil, sehingga batas waktunya menurut Permenkes 19/2024 adalah 120 menit dari desa terjauh (ledger L17). Titiknya
+berasal dari OpenStreetMap dan terletak 16 m dari jalan (ledger L57), jadi jaringan dimulai di tempat puskesmas itu
+berada.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- memberi kecepatan untuk setiap kelas jalan dengan ekspresi `CASE` di Field Calculator;
+- mencari rute terpendek dan rute tercepat antara dua titik dengan **Shortest path (point to point)**, dan membaca
+  biayanya dalam meter atau dalam jam;
+- mengukur waktu dari satu fasilitas ke setiap desa dengan **Shortest path (point to layer)**, dan menemukan desa yang
+  tidak terjangkau olehnya;
+- menggambar area layanan untuk beberapa waktu sekaligus dengan **Run as Batch Process**;
+- memeriksa waktu sebuah rute dengan menjumlahkan panjang / kecepatan, potongan jalan demi potongan jalan.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 5 dan buka `sumba/sumba.qgz`. Anda memerlukan `roads` dari Bab 3,
+`puskesmas` dari Bab 2, dan `desa_points` dari Bab 5.
+
+## 1. Kecepatan untuk setiap kelas jalan
+
+Tool jaringan hanya dapat mencari rute tercepat jika setiap jalan punya kecepatan. OpenStreetMap jarang menyebutkan
+seberapa cepat sebuah jalan bisa dilalui, sehingga kecepatannya diambil dari kelas jalan. Weiss dkk. (2020) membuat
+peta global waktu tempuh ke layanan kesehatan, dan Supplementary Table 1 mereka memberi kecepatan untuk setiap kelas
+jalan OpenStreetMap di setiap negara (ledger L55). Baris-baris untuk Indonesia, di samping panjang setiap kelas di
+`roads`:
+
+| `highway` | km di `roads` | Kecepatan, km/jam |
+|---|---|---|
+| `residential` | 2.819,6 | 24,14 |
+| `unclassified` | 2.614,1 | 40 |
+| `tertiary` | 1.141,5 | 40 |
+| `track` | 1.136,2 | 9,66 |
+| `secondary` | 758,6 | 50 |
+| `service` | 709,2 | 20 |
+| `trunk` | 313,1 | 70 |
+| `primary` | 153,0 | 60 |
+| `primary_link` | 0,0 | 72 |
+| semua kelas lain | 10,7 | 40 ("other") |
+
+Tabel itu juga mencantumkan `motorway`, `motorway_link`, dan `road`, yang tidak ada di Sumba. Tabel itu tidak
+menyebutkan tag apa saja yang tercakup dalam "other"; tutorial ini memberikan kecepatannya kepada empat kelas di
+`roads` yang tidak disebut tabel: `living_street`, `trunk_link`, `secondary_link`, dan `tertiary_link`, seluruhnya
+10,7 km (ledger L56). Nilai yang ganjil seperti 24,14 dan 9,66 adalah 15 dan 6 mil per jam.
+
+Kecepatan ini adalah pilihan satu sumber, dibuat untuk seluruh negeri. Bab 11 mencoba kecepatan lain, dan Bab 9
+memperlambat jalan tanpa perkerasan untuk musim hujan.
+
+Pilih `roads` di panel **Layers**, buka **Field Calculator**, centang **Create a new field**, beri nama `speed`,
+pilih **Decimal number (real)**, lalu masukkan:
+
+```
+CASE
+  WHEN "highway" = 'trunk' THEN 70
+  WHEN "highway" = 'primary' THEN 60
+  WHEN "highway" = 'primary_link' THEN 72
+  WHEN "highway" = 'secondary' THEN 50
+  WHEN "highway" = 'tertiary' THEN 40
+  WHEN "highway" = 'unclassified' THEN 40
+  WHEN "highway" = 'residential' THEN 24.14
+  WHEN "highway" = 'service' THEN 20
+  WHEN "highway" = 'track' THEN 9.66
+  ELSE 40
+END
+```
+
+![Field Calculator pada roads, membuat field speed.](images/06-speed.png){fig-alt="Dialog Field Calculator pada layer roads, dengan Create a new field tercentang, nama field output speed, tipe Decimal number (real), dan ekspresi CASE di editor."}
+
+Klik **OK**, lalu simpan editannya. Tidak ada satu garis pun yang tersisa tanpa kecepatan (ledger L56).
+
+QGIS hanya menerima bentuk `CASE` ini, dengan kondisi lengkap setelah setiap `WHEN`. Bentuk singkat yang dipakai
+beberapa bahasa lain, `CASE "highway" WHEN 'trunk' THEN 70 ...`, menghasilkan galat di sini: pratinjaunya menyatakan
+ekspresi tidak valid (ledger L56).
+
+## 2. Rute tercepat ke Kananggar
+
+Sembilan desa memiliki Kananggar sebagai puskesmas terdekat menurut garis lurus (Bab 5). Yang terjauh di antaranya
+adalah Meurumba, di Kecamatan Kahaungu Eti, 12,22 km jauhnya (ledger L57). Berapa lama perjalanannya lewat jalan?
+
+Kedua titik itu, dalam EPSG:9490, adalah titik `desa_points` untuk Meurumba dan titik `puskesmas` untuk Kananggar:
+
+| Titik | x, y |
+|---|---|
+| Meurumba | 871872.15, 8899509.61 |
+| Kananggar | 868484.35, 8887750.75 |
+
+**Processing Toolbox > Network analysis > Shortest path (point to point)**:
+
+| Parameter | Nilai |
+|---|---|
+| Vector layer representing network | `roads` |
+| Path type to calculate | Fastest |
+| Start point | `871872.15,8899509.61 [EPSG:9490]` |
+| End point | `868484.35,8887750.75 [EPSG:9490]` |
+| Advanced Parameters > Speed field | `speed` |
+| Advanced Parameters > Default speed (km/h) | 50 |
+| Advanced Parameters > Topology tolerance | 0 |
+
+Ketik setiap titik ke dalam kotaknya seperti yang tertulis; tombol di samping kotak memungkinkan Anda mengklik titik di
+peta sebagai gantinya, tetapi titik yang diketik lebih tepat. **Default speed** hanya dipakai jika `speed` bernilai
+NULL, dan tidak ada garis yang kecepatannya NULL. Topology tolerance tetap 0: Bab 3 sudah memotong jalan di setiap
+persimpangan, sehingga ujung-ujung jalan yang bertemu berada di titik yang sama.
+
+![Dialog Shortest path (point to point), diisi seperti pada tabel.](images/06-route-dialog.png){fig-alt="Dialog Shortest path (point to point) dengan roads sebagai jaringan, Path type Fastest, dan titik awal serta titik akhir sudah terisi."}
+
+Klik **Run**. Layer baru `Shortest path` berisi satu garis dan tiga field: `start`, `end`, dan `cost`. Dengan
+**Fastest**, `cost` adalah waktu dalam jam, karena kecepatannya dalam km/jam: 0,492 jam, atau 29,5 menit (ledger L58).
+
+![Rute tercepat dari Meurumba (atas) ke Puskesmas Kananggar (bawah) berwarna merah, dan garis lurus di antara keduanya, putus-putus.](images/06-route.png){fig-alt="Peta jalan berwarna abu-abu di Sumba bagian timur. Sebuah garis merah mengikuti jalan dari titik desa di atas ke titik puskesmas di bawah, berkelok di sebelah timur garis lurus putus-putus yang menghubungkan kedua titik yang sama."}
+
+Panjang rute itu 20,06 km, 1,6 kali garis lurusnya. Jalankan tool itu lagi dengan **Path type** Shortest: rutenya
+19,99 km, dan `cost`-nya, kini dalam meter, adalah 19.987. Rute ini melewati 0,3 km lebih banyak jalan `residential`
+dan lebih sedikit jalan `secondary`, dan dengan kecepatan tadi rute ini 12 detik lebih lambat: 29,7 menit
+(ledger L58). Di sini kedua rute hampir sama. Belum tentu selalu begitu: ketika jalan cepat yang panjang memutar dan
+jalan tanah lambat yang pendek lurus, Fastest memilih jalan yang cepat.
+
+Dua hal yang tidak diberitahukan oleh tool ini:
+
+- **Berjalan ke jalan tidak dihitung.** Tool ini menghubungkan setiap titik ke titik terdekat pada jalan terdekat dan
+  mulai menghitung dari sana. Titik Meurumba berjarak 28 m dari jalan dan titik Kananggar 16 m, sehingga di sini
+  hampir tidak berpengaruh. Di seluruh pulau, median titik desa berjarak 192 m dari jalan, dan 47 titik lebih dari
+  1 km jauhnya (ledger L59). Bab 8 dan 9 menghitung waktu berjalan itu.
+- **Rute itu belum tentu yang dilalui orang.** Rute itu adalah yang tercepat di jalan sebagaimana dipetakan
+  OpenStreetMap, dengan kecepatan dari bagian 1.
+
+## 3. Dari satu puskesmas ke setiap desa
+
+Satu rute hanya menjawab untuk satu desa. **Shortest path (point to layer)** berjalan dari satu titik awal ke setiap
+fitur sebuah layer. Karena setiap jalan dapat dilalui dua arah (Bab 3), waktu dari puskesmas ke sebuah desa sama
+dengan waktu dari desa itu ke puskesmas.
+
+Buka **Network analysis > Shortest path (point to layer)**, dengan jaringan yang sama, **Fastest**, parameter lanjutan
+yang sama, **Start point** Kananggar (`868484.35,8887750.75 [EPSG:9490]`), dan **Vector layer with end points**
+`desa_points`. Jalankan, lalu simpan `Shortest path` ke dalam `sumba.gpkg` sebagai `routes_kananggar`; Bab 7
+memeriksa waktunya sendiri dengan layer ini.
+
+`routes_kananggar` berisi 470 garis, satu untuk setiap desa, dengan field dari `desa_points` serta `start`, `end`, dan
+`cost`. Output **Non-routable features** kosong. Meski begitu, empat desa tidak punya rute. Filter tabelnya dengan
+`"cost" IS NULL`:
+
+![Empat desa yang tidak terjangkau oleh point to layer: cost bernilai NULL, dan rutenya tidak punya geometri.](images/06-null.png){fig-alt="Tabel atribut routes_kananggar yang difilter menjadi empat baris, Winumuru, Praisalura, Maidang, dan Mau Hau, dengan kecamatan, kabupaten, dan wp_sum masing-masing, NULL di start dan cost, dan koordinat titik desa di end."}
+
+Penduduknya yang berjumlah 3.927 jiwa mendapat waktu NULL dan garis kosong (ledger L60). Masing-masing dari keempat
+titik itu paling dekat dengan jalan di salah satu potongan kecil jaringan yang ditemukan Bab 3, potongan yang tidak
+tersambung ke jaringan lainnya. Tool ini menghubungkan titik ke jalan itu, seperti ke jalan mana pun, lalu tidak
+menemukan jalan dari sana ke Kananggar. Winumuru adalah salah satu dari sembilan desa milik Kananggar sendiri: jalan
+terdekatnya adalah `track` sejauh 576 m, di potongan yang terpisah sendiri.
+
+Parameter **Maximum point distance from network** menjadikan titik yang jauh dari semua jalan sebagai fitur yang tidak
+dapat dirutekan. Jika diisi 1.000 m, parameter ini memindahkan 47 desa ke sana (ledger L60). Keempat desa di atas
+tidak tertangkap olehnya, karena jalan terdekatnya dekat tetapi terputus. `cost` yang bernilai NULL adalah tanda yang
+perlu dicari.
+
+Berapa banyak penduduk yang terjangkau oleh Kananggar? Buka Field Calculator pada `routes_kananggar` (tidak perlu field
+baru: pratinjaunya sudah cukup) dan masukkan, untuk 30 menit:
+
+```
+sum("wp_sum", filter:= "cost" * 60 <= 30)
+```
+
+| Dalam | Desa | Penduduk |
+|---|---|---|
+| 30 menit | 16 | 12.761 |
+| 60 menit | 41 | 40.766 |
+| 120 menit | 111 | 206.501 |
+
+Delapan dari sembilan desa milik Kananggar berada dalam 30 menit darinya; desa kesembilan, Winumuru, tidak punya waktu
+(ledger L61). Lewat jalan, Kananggar berada jauh di dalam batas 120 menitnya untuk desa-desanya sendiri. Ke-111 desa
+dalam 120 menit itu mencakup banyak desa yang lebih dekat ke puskesmas lain: itulah pertanyaan Bab 7.
+
+## 4. 30, 60, dan 120 menit
+
+**Service area (from point)** menandai jalan yang dapat dijangkau dari sebuah titik dalam batas biaya tertentu. Anda
+memerlukannya tiga kali, jadi jalankan sebagai batch. Buka **Network analysis > Service area (from point)** dan klik
+**Run as Batch Process…** di bagian bawah dialog. Setiap baris batch adalah satu proses:
+
+1. Klik **Add row** (tombol plus) sampai ada tiga baris.
+2. Klik **Toggle advanced mode** (tombol roda gigi di kiri atas): batch menyembunyikan parameter lanjutan, seperti
+   **Speed field**, sampai Anda melakukannya.
+3. Di baris pertama, atur **Vector layer representing network** ke `roads`, **Path type** ke Fastest, **Start point**
+   ke Kananggar, **Speed field** ke `speed`, **Default speed** ke 50, dan **Topology tolerance** ke 0. Lalu, di bagian
+   atas setiap kolom itu, klik **Autofill…** dan pilih **Fill Down**, untuk menyalin baris pertama ke baris lainnya.
+4. Di kolom **Travel cost**, ketik `0.5`, `1`, dan `2`: dalam jam, karena kecepatannya dalam km/jam.
+5. Untuk **Service area (lines)**, berikan tiga nama file, misalnya `service_30.gpkg`, `service_60.gpkg`, dan
+   `service_120.gpkg`. Biarkan **Service area (boundary nodes)** kosong: parameter ini opsional.
+6. Centang **Load layers on completion**.
+
+![Dialog batch Service area (from point) dengan tiga baris, satu untuk setiap waktu, sebelum file output diberi nama. Kolom lanjutan tersembunyi di sini.](images/06-batch.png){fig-alt="Dialog batch processing Service area (from point) dengan tiga baris, di bawah sebaris tombol Autofill. Setiap baris berisi roads sebagai jaringan, Fastest, titik awal, dan travel cost 0.5, 1, dan 2; kolom Service area (lines) masih kosong. Load layers on completion tercentang."}
+
+Klik **Run**. Letakkan layer 120 menit paling bawah dan layer 30 menit paling atas:
+
+![Jalan yang dijangkau Puskesmas Kananggar dalam 30 menit (merah tua), 60 menit (oranye), dan 120 menit (oranye muda).](images/06-service.png){fig-alt="Peta Sumba bagian timur. Di sekitar titik puskesmas, jaringan jalan kecil berwarna merah tua; di sekelilingnya jaringan oranye yang lebih luas; dan di sekeliling itu jaringan oranye muda yang menjangkau jauh di sepanjang jalan utama."}
+
+Setiap layer adalah satu fitur yang memuat semua jalan yang dijangkaunya, setiap jalan dua kali, sekali untuk setiap
+arah, seperti yang ditemukan Bab 3. Setelah **Dissolve**, area 30 menit adalah 320,5 km jalan, 60 menit 1.009,0 km,
+dan 120 menit 3.268,2 km (ledger L62). Dalam 120 menit, jalannya mencapai pantai di utara dan di timur.
+
+Service area berupa garis, bukan bidang: ia menyebutkan jalan mana, bukan penduduk mana. Untuk menghitung penduduk,
+pakai waktu desa dari bagian 3.
+
+Travel cost dinyatakan dalam jam. Ketik `60` untuk 60 menit, dan areanya menjadi semua jalan yang tersambung ke
+Kananggar, 9.605,7 km setelah **Dissolve**: potongan terbesar dari Bab 3 (ledger L62).
+
+## 5. Pemeriksaan: waktu rute secara manual
+
+Tool menyatakan rute dari Meurumba memakan waktu 29,52 menit. Jumlahkan sendiri: panjang / kecepatan untuk setiap
+jalan yang dilalui rute itu.
+
+1. **Vector overlay > Intersection**: **Input layer** `roads`, **Overlay layer** layer `Shortest path` dari bagian 2
+   (rute Fastest), **Input fields to keep** `highway` dan `speed`, tanpa field overlay. Outputnya berisi
+   potongan-potongan jalan yang terletak di sepanjang rute.
+2. Buka Field Calculator pada `Intersection`, buat field desimal baru `minutes` dengan
+   `$length / 1000 / "speed" * 60`.
+3. **Vector analysis > Statistics by categories**: **Input vector layer** `Intersection`, **Field to calculate
+   statistics on** `minutes`, **Field(s) with categories** `highway`. Buka tabelnya:
+
+![Menit di sepanjang rute, dijumlahkan per kelas jalan. Gambar ini menyembunyikan statistik lainnya.](images/06-check.png){fig-alt="Tabel atribut Statistics by category dengan empat baris, residential, secondary, tertiary, dan unclassified, serta kolom highway, count, dan sum."}
+
+| `highway` | Potongan | km | Kecepatan | Menit |
+|---|---|---|---|---|
+| `residential` | 2 | 1,615 | 24,14 | 4,02 |
+| `secondary` | 18 | 7,225 | 50 | 8,67 |
+| `tertiary` | 2 | 4,068 | 40 | 6,10 |
+| `unclassified` | 8 | 7,144 | 40 | 10,72 |
+| total | 30 | 20,052 | | 29,50 |
+
+Jumlahnya 29,50 menit, satu detik lebih sedikit daripada 29,52 menit dari tool (ledger L63). Potongan-potongan itu
+berjumlah 20,052 km, dibandingkan 20,062 km untuk rutenya. Selisih 10 m itu adalah kedua ujungnya: 6,3 m jalan
+`secondary` di awal dan 3,6 m jalan `residential` di akhir, tempat rute dimulai dan berakhir di tengah-tengah sebuah
+jalan, dan **Intersection** melewatkan bagian-bagian itu. Dengan kecepatannya, keduanya memakan waktu 0,99 detik,
+yang tidak lain adalah selisihnya. Tool itu menjumlahkan panjang / kecepatan, sama seperti yang Anda lakukan.
+
+Panjangnya diukur pada elipsoid proyek (Bab 1), seperti `$length`. Pada peta datar dalam EPSG:9490, rute itu
+20,09 km, 0,13% lebih panjang; pakai `$length`, bukan `length($geometry)`, agar hasilnya sesuai dengan tool.
+
+## Checkpoint
+
+Anda siap untuk Bab 7 jika semua hal ini benar:
+
+1. `roads` memiliki field `speed`, tanpa NULL, sesuai tabel di bagian 1.
+2. Rute tercepat dari Meurumba ke Puskesmas Kananggar memakan waktu 29,5 menit (`cost` 0,492 jam) sepanjang 20,06 km.
+3. `sumba.gpkg` memuat `routes_kananggar`: 470 garis, empat di antaranya dengan `cost` NULL.
+4. Anda dapat menyebutkan berapa banyak penduduk yang dijangkau Kananggar dalam 30, 60, dan 120 menit (12.761, 40.766,
+   dan 206.501).
+5. Jumlah panjang / kecepatan yang Anda hitung di sepanjang rute selisihnya kurang dari satu detik dengan `cost` dari
+   tool.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Field Calculator menyatakan ekspresi tidak valid | `CASE "highway" WHEN 'trunk' ...`, bentuk singkatnya | tulis kondisi lengkap setelah setiap `WHEN`, seperti di bagian 1 |
+| Fastest memberi rute yang sama dan biaya dalam meter | **Path type** dibiarkan pada Shortest | pilih Fastest |
+| Biayanya sama dengan Shortest, dibagi sekitar 50.000 | field kecepatan tidak diatur, sehingga setiap jalan memakai kecepatan bawaan 50 km/jam | atur **Speed field** ke `speed` di **Advanced Parameters** |
+| Service area mencakup seluruh jaringan | travel cost diketik dalam menit | ketik dalam jam: `0.5`, `1`, `2` |
+| Sebuah desa memiliki `cost` NULL dan tidak punya garis, tetapi tidak ada di **Non-routable features** | jalan terdekatnya berada di potongan kecil jaringan | lihat bagian 3; Bab 9 membiarkan penduduk berjalan kaki ke jalan yang tersambung |
+| Service area dua kali lebih panjang daripada jalan yang dicakupnya | setiap jalan masuk sekali untuk setiap arah | lakukan **Dissolve** |
+
+## Selanjutnya
+
+Satu puskesmas, satu rute setiap kali. Bab 7 mencari, untuk setiap desa, perjalanan tercepat lewat jalan ke puskesmas
+dan rumah sakit terdekatnya dengan tool GRASS **v.net.distance**, menggambar wilayah layanan lewat jalan dengan
+**v.net.alloc**, dan memeriksa waktunya untuk Kananggar dengan `routes_kananggar`.

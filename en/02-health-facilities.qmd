@@ -1,0 +1,421 @@
+---
+title: "Chapter 2: Health facilities"
+glance:
+  build: "the layers `hospitals` (11) and `puskesmas` (60) in `sumba.gpkg`, each point with a field `source` that says where its place came from"
+  needs: "the project `sumba.qgz` of Chapter 1"
+  time: "about 75 minutes"
+  level: "intermediate; Chapter 1 done"
+---
+
+# Chapter 2: Health facilities
+
+Travel time is measured from a place to a place. Chapter 1 counted 60 puskesmas and 11 hospitals; this chapter
+gives each of them a point. No single source has all 71 points right, so the chapter takes them from three, checks
+each against the others, and writes down for every point where it came from.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- add a CSV file with coordinates as a point layer, and find the point that does not belong;
+- move one feature with **Geometry by expression**, and record that you did;
+- check each point against the polygon it should lie in, with **Join attributes by location**;
+- make a key from a name with regular expressions, so that two spellings of one name become alike;
+- match two lists by name in spite of spelling, with `levenshtein` and `aggregate`;
+- give each puskesmas a point from the best source there is, and say which source that was;
+- count points per kabupaten with **Statistics by categories**.
+
+**Before running** this chapter, finish Chapter 1 and open `sumba/sumba.qgz`. The project is in EPSG:9490 and
+`sumba.gpkg` holds `kabupaten`, `kecamatan`, `desa` and `puskesmas_kmk`.
+
+## 1. Three lists, three kinds of error
+
+| Source | Has | Lacks, or gets wrong |
+|---|---|---|
+| the Ministry's puskesmas list (KMK) | name, code, kecamatan and class of all 60 | coordinates |
+| SIRS | coordinates of all 11 hospitals | one point is a placeholder; one code names another kabupaten |
+| OpenStreetMap | coordinates and names, mapped by volunteers | other spellings, the same puskesmas twice or three times, and many missing |
+
+The rule of this chapter: **the Ministry's lists decide what exists, and the map decides where.** A puskesmas is
+one of the 60 because the KMK list says so, never because OpenStreetMap has a feature with that name. And every
+point gets a field `source`, because a point taken from a village name is weaker than a point where someone mapped
+the building, and Chapter 11 will test how much the answer depends on the weak ones.
+
+## 2. The hospitals on the map
+
+1. Choose **Layer > Add Layer > Add Delimited Text Layer…**.
+2. **File name**: `sumba/data/hospitals_sirs.csv`. **File Format**: **CSV (comma separated values)**. Tick **First
+   record has field names** and **Detect field types**.
+3. **Geometry Definition**: **Point coordinates**; **X field** `lon`, **Y field** `lat`; **Geometry CRS**
+   **EPSG:4326 - WGS 84**.
+4. Click **Add**, and **Close**.
+
+X is the longitude, which counts east and west; Y is the latitude, which counts north and south. Swapped, these
+files would give latitudes near 120°, which do not exist. Right-click `hospitals_sirs` and choose **Zoom to Layer**.
+
+![The 11 hospitals of SIRS after Zoom to Layer: ten on Sumba, at the bottom right, and one alone at the top left.](images/02-sirs.png){fig-alt="The QGIS window. The map is almost empty: at its bottom right corner the island of Sumba, small, with black squares on it; at its top left corner one black square alone. The Layers panel lists hospitals_sirs, puskesmas_kmk, kabupaten, kecamatan and desa. The status bar shows EPSG:9490 and the scale 1:4652840."}
+
+Ten hospitals lie on Sumba; the eleventh is far to the north-west. Choose the **Identify Features** tool and click
+it: **RS Umum Daerah Reda Bolo**, `kode` 5317002, at 2.4185588 S, 108.4919086 E, about 1,420 km from Tambolaka
+(ledger L24).
+
+This is not one slip of one typist. **168 of the 3,296 hospitals in SIRS have exactly these coordinates** (ledger
+L24): the system puts that point where a hospital has none. A value that stands in for a missing one is a
+*placeholder*, and it looks like any other value in a table. Only the map shows it.
+
+Where is Reda Bolo? Its address in SIRS is "Jalan Welonda", and no road, place or health feature in
+`sumba_osm.gpkg` has a name like Welonda or Reda Bolo (ledger L24). What is certain is the kabupaten: 5317, the
+first four digits of the code, is Sumba Barat Daya, whose capital is Tambolaka (ledger L12). This tutorial puts the
+hospital at the point of Tambolaka in OpenStreetMap, and marks it. That is a guess, and it is written down as one.
+
+## 3. OpenStreetMap in the project
+
+In the **Browser** panel, open `sumba/data/sumba_osm.gpkg` and drag its layers `places` and `health` into the
+**Layers** panel. Rename them `osm_places` and `osm_health` (right-click, **Rename Layer**), so that they cannot be
+mixed up with the layers this chapter makes from them. They stay in EPSG:4326, like `hospitals_sirs`.
+
+`osm_places` holds 1,137 named places, from cities to hamlets; `osm_health` holds the 166 health features, all kinds
+mixed: 69 tagged as hospitals, 83 as clinics, 8 pharmacies and 6 doctors (ledger L26).
+
+## 4. Moving one hospital
+
+Open the **Processing Toolbox** (Ctrl+Alt+T), and in **Vector geometry** double-click **Geometry by expression**.
+
+1. **Input layer**: `hospitals_sirs`.
+2. **Output geometry type**: **Point**.
+3. **Geometry expression**: click the ε button and type
+
+```
+if("kode" = 5317002, geometry(get_feature('osm_places', 'name', 'Tambolaka')), $geometry)
+```
+
+4. Click **Run**, then **Close**.
+
+![Geometry by expression: one hospital gets the point of Tambolaka, the others keep their own.](images/02-fix-hospital.png){fig-alt="The dialog Geometry by expression. Input layer hospitals_sirs [EPSG:4326]; Output geometry type Point; the two boxes for z and m values unticked; Geometry expression beginning if(\"kode\" = 5317002, geometry(get_feature('osm..., cut off by the width of the box; Modified geometry [Create temporary layer]. On the right, the help text of the tool."}
+
+`get_feature(layer, field, value)` returns the first feature of `osm_places` whose `name` is `Tambolaka`, and
+`geometry()` its point. There is exactly one such place, of the type city (ledger L24). Both layers are in EPSG:4326,
+so the point can be copied as it is. For every other hospital, `$geometry` keeps the point it has.
+
+The tool makes a temporary layer `Modified geometry`. Zoom to it: all 11 hospitals lie on Sumba now (ledger L24).
+
+## 5. Which kabupaten is each hospital in?
+
+A hospital's code names a kabupaten, and its point lies in one. They should be the same. In **Vector general**,
+double-click **Join attributes by location**:
+
+1. **Join to features in**: `Modified geometry`.
+2. **Features they (geometric predicate)**: tick **are within**, and only that.
+3. **By comparing to**: `kabupaten`.
+4. **Fields to add**: click the three dots and tick `kabupaten`.
+5. **Join type**: **Take attributes of the first matching feature only (one-to-one)**.
+6. **Joined field prefix**: `in_`.
+7. Click **Run**, then **Close**.
+
+The new layer `Joined layer` has every field of the hospitals and one more, `in_kabupaten`: the kabupaten the point
+lies in. Save it as Chapter 1 saved its layers: right-click, **Export > Save Features As…**, **GeoPackage**, file
+`sumba/data/sumba.gpkg`, **Layer name** `hospitals`, **CRS** EPSG:9490. Rename the new layer `hospitals`, and remove
+`hospitals_sirs`, `Modified geometry` and `Joined layer`.
+
+Now the mark. Select `hospitals`, open the field calculator (Ctrl+I), make a new field `source` of type **Text
+(string)**, and type
+
+```
+if("kode" = 5317002, 'capital', 'sirs')
+```
+
+Click **OK**. The layer is now in edit mode: click **Toggle Editing** (the pencil) and **Save** the changes.
+
+![The 11 hospitals: the kabupaten of their code, the kabupaten their point lies in, and the source of the point.](images/02-hospitals.png){fig-alt="The attribute table of hospitals, with some columns hidden: kode, nama, kelas, jenis, kabupaten, in_kabupaten and source. Eleven rows. In ten rows kabupaten and in_kabupaten are the same. In row 10, RS Karitas Weetabula, kabupaten is Sumba Barat and in_kabupaten is Sumba Barat Daya. Row 11, RS Umum Daerah Reda Bolo, Sumba Barat Daya in both, has source capital; all the others have sirs."}
+
+Filter the table with `"kabupaten" <> "in_kabupaten"`: one row (ledger L25). **RS Karitas Weetabula** has the code
+5301022, of Sumba Barat, and its point lies in Sumba Barat Daya. Which is right? BPS counts 3 general hospitals in
+Sumba Barat and 2 in Sumba Barat Daya; the SIRS list gives the same numbers only when Weetabula is counted where its
+point lies (ledger L7). So the point is right, and the code is a code, not a location. This tutorial uses
+`in_kabupaten`.
+
+Why not take the hospitals from OpenStreetMap? A feature tagged as a hospital, with a name that begins with RS, RSUD
+or Rumah Sakit, lies within 150 m of only 4 of the 11 SIRS hospitals (ledger L25). For hospitals, SIRS is the better source, once its points are checked.
+
+## 6. The puskesmas of OpenStreetMap
+
+In `osm_health`, a puskesmas is tagged as a clinic or as a hospital, like many other features; its name is what
+sets it apart (ledger L26). In **Vector selection**, double-click **Extract by
+expression**. **Input layer**: `osm_health`; **Expression**:
+
+```
+regexp_match(lower("name"), '^(puskesmas|puskemas|pkm)\\b')
+AND NOT regexp_match(lower("name"), 'pembantu')
+```
+
+`regexp_match` asks whether a text matches a *regular expression*, a pattern for text. `^` means "at the start",
+`(puskesmas|puskemas|pkm)` any one of three words (the second is a misspelling found on Sumba, the third the usual
+short form), and `\b` the end of a word, so that "Puskesmasku" would not count. In the expression it is written `\\b`: in a QGIS
+text, two backslashes stand for one (ledger L29). The second line leaves out the *puskesmas pembantu*. Run: `Matching features` holds 26 features
+(ledger L26).
+
+Join them to the kecamatan, as in section 5: **Join attributes by location**, `Matching features` **are within**
+`kecamatan`, **Fields to add** `kecamatan` and `kabupaten`, one-to-one, **no prefix** this time. Save the result into
+`sumba.gpkg` as `puskesmas_osm`, in EPSG:9490, rename it, and remove the temporary layers.
+
+A name can be spelled in many ways: "Bondo Kodi", "Bondokodi", "PKM Bondokodi". A **key** is a form of the name in
+which those differences are gone. On `puskesmas_osm`, make a new field `key`, **Text (string)**:
+
+```
+regexp_replace(regexp_replace(lower("name"), '^(puskesmas|puskemas|pkm)', ''), '[^a-z]', '')
+```
+
+The inner `regexp_replace` removes the word for puskesmas at the start; the outer one removes everything that is not
+a letter from a to z, spaces and dots included. "Puskesmas Bondo Kodi" becomes `bondokodi`. Save the edits, open the
+attribute table, and click the header `key` to sort by it.
+
+![The 26 puskesmas of OpenStreetMap, sorted by key: two without a name, and some keys two or three times.](images/02-osm-puskesmas.png){fig-alt="The attribute table of puskesmas_osm, with some columns hidden: osm_type, osm_id, name, kecamatan, kabupaten and key, sorted by key. The first two rows are named just Puskesmas, with an empty key, in HAHARU and UMBU RATU NGGAY BARAT. Then Puskesmas Baing; Puskesmas Bondokodi and Puskesmas Bondo Kodi, both with the key bondokodi in KODI; Puskesmas Gaura; three rows Puskesmas Kabata Mapambuhang, all ways, in KAMBATA MAPAMBUHANG; Puskesmas Kabukarudi; Puskesmas Kambata Mapambuhang, a node; and further down to Puskesmas Tanarara in MATAWAI LA PAWU and Puskesmas Tana Rara in LOLI, both with the key tanarara."}
+
+26 features are not 26 puskesmas (ledger L26):
+
+- **The same puskesmas twice or more.** `bondokodi`: two points 49 m apart. `kabatamapambuhang`: three features
+  within 64 m of each other, and a fourth spelled `kambatamapambuhang`. In Matawai La Pawu, `tanarara` twice, 4 m
+  apart. An `osm_type` of `way` or `relation` means the feature was mapped as an outline; this file stores it as a
+  point (ledger L8).
+- **One name, two puskesmas.** The `tanarara` of Loli in Sumba Barat is 105 km from the one of Matawai La Pawu in
+  Sumba Timur. The KMK list has a TANARARA in each kabupaten too.
+- **No name.** Two features are called just "Puskesmas", in Haharu and in Umbu Ratu Nggay Barat.
+
+So a name alone is not enough to match: the kabupaten has to agree as well.
+
+One more layer is needed for the next sections: the places. Join `osm_places` to the kecamatan in the same way
+(**are within** `kecamatan`, field `kecamatan`, no prefix), save it into `sumba.gpkg` as `places`, rename it, and
+give it a field `key`, **Text (string)**: `regexp_replace(lower("name"), '[^a-z]', '')`. One of the 1,137 places
+lies outside every kecamatan and gets none (ledger L26).
+
+## 7. Matching names that are spelled differently
+
+Select `puskesmas_kmk` and give it a key the same way, a new field `key`, **Text (string)**:
+
+```
+regexp_replace(lower("nama"), '[^a-z]', '')
+```
+
+Now compare the keys. Some pairs are equal: `bondokodi` and `bondokodi`. Others are not, though they are clearly one
+puskesmas (ledger L27):
+
+| KMK list | OpenStreetMap | Keys | Distance |
+|---|---|---|---|
+| WALANDIMU | PKM Walla Ndimu | `walandimu`, `wallandimu` | 1 |
+| LAHIHURUK | Puskemas Laihuruk | `lahihuruk`, `laihuruk` | 1 |
+| PADEDEWATU | Puskesmas Padediwatu | `padedewatu`, `padediwatu` | 1 |
+| PUU WERI | Puskesmas Puweri | `puuweri`, `puweri` | 1 |
+| LINDIWACU | Puskesmas Lendiwacu | `lindiwacu`, `lendiwacu` | 1 |
+
+The **distance** is the Levenshtein distance: the smallest number of letters to add, remove or change to turn one
+key into the other. QGIS has it as the function `levenshtein`, among the **Fuzzy Matching** functions. This chapter
+calls two keys alike when they are at most 2 apart.
+
+The field calculator can look into another layer with `aggregate`. On `puskesmas_kmk`, make a new field
+`osm_match` of type **Integer (64 bit)**, with:
+
+```
+coalesce(array_first(aggregate('puskesmas_osm', 'array_agg', "osm_id",
+  filter:= "kabupaten" = attribute(@parent, 'kabupaten')
+           AND levenshtein("key", attribute(@parent, 'key')) <= 2,
+  order_by:= levenshtein("key", attribute(@parent, 'key')))),
+if(aggregate(@layer, 'count', "kode",
+      filter:= "kecamatan" = attribute(@parent, 'kecamatan')) = 1,
+   array_first(aggregate('puskesmas_osm', 'array_agg', "osm_id",
+      filter:= "kecamatan" = upper(attribute(@parent, 'kecamatan')))),
+   NULL))
+```
+
+Read it in two parts.
+
+- **By name.** `aggregate('puskesmas_osm', 'array_agg', "osm_id", filter:= …)` collects the `osm_id` of every OSM
+  puskesmas that passes the filter. Inside the filter, `"key"` and `"kabupaten"` are fields of `puskesmas_osm`, and
+  `@parent` is the feature of `puskesmas_kmk` being calculated: `attribute(@parent, 'key')` is its key. So the
+  filter keeps the OSM puskesmas of the same kabupaten whose key is at most 2 from this one. `order_by` puts the
+  closest first, and `array_first` takes it.
+- **By kecamatan.** If no name matches, `coalesce` tries the second part: when the KMK list has only one puskesmas in
+  this kecamatan, and OpenStreetMap has a puskesmas there, they are taken to be the same, whatever the name. The
+  kecamatan names of the KMK list are in capitals and small letters, those of the boundaries in capitals: hence
+  `upper`.
+
+The type is **Integer (64 bit)** because OSM ids are larger than the largest 32-bit integer, 2,147,483,647: the id of
+Walla Ndimu is 13,511,703,586.
+
+![The field calculator on puskesmas_kmk: for WALANDIMU, the expression finds the OSM feature 13511703586, PKM Walla Ndimu.](images/02-match.png){fig-alt="The Field Calculator on puskesmas_kmk. Create a new field is ticked, Create virtual field is not; Output field name osm_match; Output field type Integer (64 bit). The expression box holds the expression of osm_match, beginning coalesce(array_first(aggregate('puskesmas_osm', 'array_agg', \"osm_id\", and ending NULL)). Below, Feature: WALANDIMU, Preview: 13511703586. At the bottom, a note that the layer is not in edit mode and that clicking OK will turn it on."}
+
+Click **OK**. 20 puskesmas get an `osm_match`: 18 by name and 2 by kecamatan (ledger L27). The two by kecamatan are
+NGGOA, matched to "Puskesmas Nggaha Ori Angu", which is named after its kecamatan, and RAMBANGARU, matched to the
+unnamed "Puskesmas" of Haharu. No OSM feature is taken twice, and the duplicates of section 6 are left over, as they
+should be.
+
+## 8. Where OpenStreetMap has no puskesmas
+
+40 puskesmas are still without a point. The next best thing is a place with the right name. Many puskesmas are named
+after their desa, and most addresses name one: "Ds. Kombapari, Kec. Katala Hamu Lingu". On `puskesmas_kmk`, make a
+field `target`, **Text (string)**:
+
+```
+regexp_replace(lower(coalesce(
+  nullif(regexp_substr("alamat", '(?:Ds\\.?|Kel\\.|Desa)\\s*([A-Za-z ]+?)\\s*(?:,|Kec\\.|$)'), ''),
+  "nama")), '[^a-z]', '')
+```
+
+`regexp_substr` returns the part of the address in the round brackets: the words after "Ds.", "Kel." or "Desa", up
+to a comma, "Kec." or the end. When the address names no desa, it returns an empty text, not NULL; `nullif` turns
+that into NULL, and `coalesce` then takes the name of the puskesmas instead (ledger L29). 40 of the 60 addresses
+name a desa (ledger L27).
+
+Two more fields try the target, each only where the one before found nothing:
+
+`place_match`, **Integer (64 bit)**: a place of OpenStreetMap in the same kecamatan whose key is alike to the target
+or to the key of the puskesmas.
+
+```
+if("osm_match" IS NULL,
+   array_first(aggregate('places', 'array_agg', "osm_id",
+     filter:= "kecamatan" = upper(attribute(@parent, 'kecamatan'))
+              AND (levenshtein("key", attribute(@parent, 'target')) <= 2
+                   OR levenshtein("key", attribute(@parent, 'key')) <= 2))),
+   NULL)
+```
+
+`desa_match`, **Text (string)**: a desa of the same kecamatan with a name alike to the target; the field keeps its
+Kemendagri code.
+
+```
+if("osm_match" IS NULL AND "place_match" IS NULL,
+   array_first(aggregate('desa', 'array_agg', "desa_kemendagri",
+     filter:= "kecamatan" = upper(attribute(@parent, 'kecamatan'))
+              AND levenshtein(regexp_replace(lower("desa"), '[^a-z]', ''),
+                              attribute(@parent, 'target')) <= 2)),
+   NULL)
+```
+
+Finally the field that the rest of the tutorial reads, `source`, **Text (string)**:
+
+```
+CASE
+  WHEN "osm_match" IS NOT NULL THEN 'osm'
+  WHEN "place_match" IS NOT NULL THEN 'place'
+  WHEN "desa_match" IS NOT NULL THEN 'desa'
+  ELSE 'kecamatan'
+END
+```
+
+Save the edits, and open the attribute table.
+
+![Every puskesmas of the KMK list with its key, its target and what was found for it.](images/02-sources.png){fig-alt="The attribute table of puskesmas_kmk, with some columns hidden: nama, kecamatan, kabupaten, key, target, osm_match, place_match, desa_match and source. The first rows are the puskesmas of Sumba Timur. LEWA has osm_match 217554764 and source osm; LEWA TIDAHU has NULL in all three match fields and source kecamatan; KOMBAPARI has place_match 4848124662 and source place; KAWANGU has desa_match 53.11.07.1001 and source desa."}
+
+| `source` | Puskesmas | The point is |
+|---|---|---|
+| `osm` | 20 | the puskesmas as mapped in OpenStreetMap |
+| `place` | 19 | the point of a village or hamlet with the name of its desa, or its own name |
+| `desa` | 10 | a point inside the desa of that name |
+| `kecamatan` | 11 | a point inside its kecamatan |
+
+These are the numbers of ledger L27. The four kinds are not equally good. An `osm` point is the building, or close to
+it. A `place` point is the middle of a village as someone mapped it. A `desa` point is somewhere in the desa, and a
+`kecamatan` point only somewhere in the kecamatan. For 11 puskesmas, the address names no desa that the boundaries
+know, and no place of OpenStreetMap carries their name: LEWA TIDAHU, MAHU, NGADU NGALA, KANATANG, WEEKAROU,
+LAWONDA, PAHAR, MANANGA, WATU KAWULA, TENGGABA and PALLA. A visit, a phone call to the Dinas Kesehatan, or a new
+version of OpenStreetMap would move them up the table; this tutorial says plainly that it has not done that.
+
+## 9. Points from the table
+
+Every puskesmas now knows where its point is to come from. **Geometry by expression** makes the points. **Input
+layer**: `puskesmas_kmk`; **Output geometry type**: **Point**; **Geometry expression**:
+
+```
+CASE
+  WHEN "source" = 'osm' THEN geometry(get_feature('puskesmas_osm', 'osm_id', "osm_match"))
+  WHEN "source" = 'place' THEN geometry(get_feature('places', 'osm_id', "place_match"))
+  WHEN "source" = 'desa' THEN point_on_surface(geometry(get_feature('desa', 'desa_kemendagri', "desa_match")))
+  ELSE point_on_surface(geometry(get_feature('kecamatan', 'kecamatan', upper("kecamatan"))))
+END
+```
+
+`point_on_surface` gives a point that is surely inside a polygon; the centroid of a bent desa can fall outside it.
+The features of OpenStreetMap that were mapped as outlines are points already: `sumba_osm.gpkg` stores every health
+feature and place as a point (ledger L8).
+
+The table had no geometry, so it had no coordinate system, and neither has `Modified geometry` (ledger L28). Its
+coordinates are in EPSG:9490, because every layer the expression reads from is in `sumba.gpkg`. Say so: in **Vector
+general**, run **Assign projection** on `Modified geometry` with **Assigned CRS** EPSG:9490. Then join the result to
+the kecamatan (**Join attributes by location**, **are within** `kecamatan`, fields `kecamatan` and `kabupaten`,
+one-to-one, prefix `in_`), and save it into `sumba.gpkg` as `puskesmas`, in EPSG:9490.
+
+When you save, untick `limit_min` under **Select fields to export**. In `puskesmas_kmk` it is a virtual field; the
+tools copy it as plain numbers, which would no longer follow the project variables. Rename the new layer `puskesmas`,
+remove the temporary layers, and give `puskesmas` the virtual field `limit_min` of Chapter 1 again, with the same
+expression.
+
+To see the sources, open the layer properties of `puskesmas`, page **Symbology**, choose **Categorized**, **Value**
+`source`, click **Classify**, and give each class its own colour. Do the same for `hospitals` with one black square.
+
+![All 60 puskesmas, coloured by the source of their point, and the 11 hospitals as black squares.](images/02-map.png){fig-alt="The QGIS window with Sumba filling the map, cut into kecamatan with thin lines and kabupaten with darker ones. About sixty round dots: green for osm, blue for place, orange for desa and red for kecamatan, spread over the island. Black squares for hospitals: two in the north-west, two on top of each other at Waikabubak, one south of it, one in the middle, four close together at Waingapu on the north coast of the east, and one in the south-east. The Layers panel lists hospitals, osm_health, places, puskesmas_osm, osm_places, puskesmas with its four classes osm, place, desa and kecamatan, puskesmas_kmk, kabupaten, kecamatan and desa."}
+
+## 10. Check: counts per kabupaten, and points in their kecamatan
+
+Two checks, both against the Ministry's own list.
+
+**Counts.** In **Vector analysis**, run **Statistics by categories**: **Input layer** `puskesmas`, **Field(s) with
+categories** `in_kabupaten`, and no **Field to calculate statistics on**. Open the table it makes:
+
+![Statistics by categories: the puskesmas points per kabupaten.](images/02-stats.png){fig-alt="A small attribute table, Statistics by category, with the columns in_kabupaten and count and four rows: Sumba Barat 10, Sumba Barat Daya 16, Sumba Tengah 10, Sumba Timur 24."}
+
+| Kabupaten | Points | KMK list | BPS |
+|---|---|---|---|
+| Sumba Barat | 10 | 10 | 10 |
+| Sumba Barat Daya | 16 | 16 | 16 |
+| Sumba Tengah | 10 | 10 | 10 |
+| Sumba Timur | 24 | 24 | 24 |
+
+Counted by where the points lie, each kabupaten has as many puskesmas as the list and BPS say (ledger L7, L28). For
+the hospitals, the same tool on `hospitals` gives 3, 2, 1 and 5: the 3, 2, 1 and 4 general hospitals of BPS, plus
+the one special hospital of Sumba Timur, the RSIA (ledger L7, L25).
+
+**Kecamatan.** Filter the attribute table of `puskesmas` with
+
+```
+upper("kecamatan") <> "in_kecamatan"
+```
+
+![The two puskesmas whose point lies outside the kecamatan the list gives them.](images/02-check.png){fig-alt="The attribute table of puskesmas filtered to two rows, with some columns hidden: nama, kecamatan, kabupaten, osm_match, source, in_kecamatan and in_kabupaten. PUU WERI, Kota Waikabubak, Sumba Barat, osm, in_kecamatan LOLI. MARADESA, Umbu Ratu Nggay, Sumba Tengah, osm, in_kecamatan UMBU RATU NGGAY TENGAH."}
+
+Two rows, both points from OpenStreetMap (ledger L28):
+
+- **PUU WERI** belongs to Kota Waikabubak in the list; its OSM point lies in Loli, 76 m beyond the boundary. The gap
+  is small, and the point is kept.
+- **MARADESA** belongs to Umbu Ratu Nggay in the list; its OSM point lies in Umbu Ratu Nggay Tengah, 6.2 km beyond
+  the boundary. The list names no puskesmas in Umbu Ratu Nggay Tengah at all, and none in Kota Tambolaka or Wewewa
+  Tengah either (ledger L28): here the kecamatan of the list and those of the boundaries of BIG do not agree. The
+  point is kept, and flagged in this text.
+
+A check that finds nothing proves little; this one found two points, and each has a reason. Save the project.
+
+## Checkpoint
+
+You are ready for Chapter 3 when all of these are true:
+
+1. `sumba.gpkg` holds `hospitals` (11), `puskesmas` (60), `puskesmas_osm` (26) and `places` (1,137), all in
+   EPSG:9490, besides the layers of Chapter 1.
+2. `hospitals` has the fields `in_kabupaten` and `source`; one hospital, Reda Bolo, has `source` `capital`.
+3. `puskesmas` has the field `source`: `osm` 20, `place` 19, `desa` 10, `kecamatan` 11.
+4. **Statistics by categories** on `puskesmas` gives 10, 16, 10 and 24, as the KMK list.
+5. `puskesmas` has the virtual field `limit_min`: 120 for 40 puskesmas and 60 for 20.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| After **Zoom to Layer** the hospitals are nowhere near Sumba | X and Y swapped | **X field** `lon`, **Y field** `lat` |
+| `get_feature` returns NULL, and Reda Bolo has no geometry | the layer is not called `osm_places`, or the name differs | rename the layer; the first argument is the layer name as in the **Layers** panel |
+| **Extract by expression** keeps 0 features | a typing error in the pattern, often a missing bracket or quote | copy the expression from this page |
+| `osm_match` stays NULL everywhere | `puskesmas_osm` has no field `key`, or its edits were not saved | save the edits of `puskesmas_osm`, then calculate again |
+| The field calculator says the value is too large | `osm_match` was made as **Integer (32 bit)** | delete the field and make it again as **Integer (64 bit)** |
+| `target` is empty for the puskesmas without a desa in the address | `nullif(…, '')` left out | add it: an empty text is not NULL, so `coalesce` keeps it |
+| **Save Features As** shows no CRS for the puskesmas points | **Assign projection** was skipped | run it on `Modified geometry` with EPSG:9490 |
+| **Statistics by categories** shows a row with NULL | a point outside every kecamatan | look at the `source` of that point; a `desa` or `kecamatan` point should not be outside |
+
+## What comes next
+
+Every facility now has a point and a source. Chapter 3 turns 9,928 km of OpenStreetMap roads into a network that
+travel can follow from those points: road classes, junctions, gaps, and the pieces that connect to nothing.

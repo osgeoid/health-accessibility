@@ -1,0 +1,280 @@
+---
+title: "Chapter 16: Maps and reports for decision makers"
+glance:
+  build: "`sumba/package/`: the results in `sumba_results.gpkg` with their styles, the rasters and the two models beside it, and `sumba_results.qgz` with a bivariate map of the island and an atlas with a page and a chart for every kecamatan, exported to PDF"
+  needs: "Chapter 10's `kecamatan_reach`, `desa_reach`, `over_puskesmas_wet.tif`, `time_remote.tif` and `time_other.tif`; Chapter 9's `friction_dry.tif` and `friction_wet.tif`; `pustu_limit` (Chapter 13); `pustu_upgrade.model3` (Chapter 13) and `puskesmas_loss.model3` (Chapter 15)"
+  time: "about 2.5 hours"
+  level: "intermediate; Chapters 1 to 15 done"
+---
+
+# Chapter 16: Maps and reports for decision makers
+
+Fifteen chapters made numbers. A bupati, a kepala dinas kesehatan or a planner at Bappeda will not open QGIS to read
+them. This chapter turns them into three things for those readers:
+
+- **one map of the island** that answers one question: where are both the puskesmas and the hospital out of reach?
+- **an atlas**: one page for each of the 45 kecamatan, with its map, its numbers and a chart of its desa, as one PDF;
+- **a package**: one folder with the data, the styles, the models and the project, which someone else can open on
+  another computer and run again.
+
+The chapter ends with the check of the whole tutorial: the package moved to another folder, and the models run from
+it, giving the numbers of Chapters 13 and 15.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- gather what a report needs into one folder with **Package layers**, and save a project with relative paths;
+- make a bivariate map: two variables, three classes each, nine colours, and a legend made from a grid;
+- lay out a map page in the **Layout Designer**: map, legend, scale bar, sources;
+- make an atlas: a page for every feature, text that changes with the page, and a **Chart** item;
+- check that a package works somewhere else.
+
+**Before running** this chapter, finish Chapters 1 to 15 and open `sumba/sumba.qgz`.
+
+## 1. One folder for the report
+
+So far every layer lives in `sumba/sumba.gpkg` or `sumba/data/`, next to hundreds of steps on the way. A report needs
+only the results. Gather them first, and build the report from the gathered copy: then whatever the report shows,
+the folder holds.
+
+1. **Processing Toolbox > Database > Package layers**. **Input layers**: `kecamatan_reach`, `desa_reach`,
+   `kecamatan`, `kabupaten`, `puskesmas`, `puskesmas_remote`, `puskesmas_other`, `hospitals`, `pustu_limit` and
+   `rivers`. **Destination GeoPackage**: `sumba/package/sumba_results.gpkg`. Tick **Save layer styles into
+   GeoPackage**: each layer then keeps the look it has now, and opens with it in another project.
+
+![Package layers: ten layers into one GeoPackage, with their styles.](images/16-package.png){fig-alt="The Package layers dialog. Input layers: 10 inputs selected. Ticked: Overwrite existing GeoPackage, Save layer styles into GeoPackage and Save layer metadata into GeoPackage; not ticked: Save only selected features and Export related layers following relations defined in the project. Extent not set, Destination CRS empty, and Destination GeoPackage a path ending in sumba, package, sumba_results.gpkg."}
+
+2. **Package layers** takes vector layers only (ledger L126). Copy the rasters with the file manager into
+   `sumba/package/rasters/`: `friction_dry.tif`, `friction_wet.tif`, `over_puskesmas.tif`, `over_puskesmas_wet.tif`,
+   `over_puskesmas_wet_grown.tif` (Chapter 10, section 3), `time_remote.tif`, `time_other.tif`, and
+   `sumba_population_2025.tif`.
+3. Copy `sumba/pustu_upgrade.model3` and `sumba/puskesmas_loss.model3` into `sumba/package/models/`.
+
+The folder holds 7.2 MB of GeoPackage and 76.0 MB in all, most of it the rasters (ledger L126). Now **Project > New**,
+and drag the ten layers from `sumba_results.gpkg` in the **Browser** into the new project, and the eight rasters from
+`rasters/`. Set the project CRS to EPSG:9490 and save the project as `sumba/package/sumba_results.qgz`. From here on,
+the chapter works in this project.
+
+## 2. A map with two questions
+
+Chapter 10 counted, for each kecamatan, the people beyond the puskesmas limit and beyond 2 hours of a hospital. One
+map of one of them hides the other. A kecamatan where many are beyond the puskesmas limit but the hospital is near
+asks for something else than one where both are far. A **bivariate** map shows two variables at once: each
+variable in three classes, and a colour for each of the nine pairs. Joshua Stevens's guide to these maps uses
+three classes for each variable (ledger L127).
+
+The two variables, in the rainy season, as shares of the people of the kecamatan. On `kecamatan_reach`, five times
+the **Field Calculator**:
+
+| Field | Type | Expression |
+|---|---|---|
+| `share_pk` | Decimal number | `100 * "out_pk_wet_sum" / "pop_sum"` |
+| `share_rs` | Decimal number | `100 * "out_rs_wet_sum" / "pop_sum"` |
+| `class_pk` | Whole number | `CASE WHEN "share_pk" < 1 THEN 1 WHEN "share_pk" < 5 THEN 2 ELSE 3 END` |
+| `class_rs` | Whole number | the same with `"share_rs"` |
+| `bivar` | Text | `to_string("class_pk") \|\| '-' \|\| to_string("class_rs")` |
+
+The class limits, 1% and 5%, are a choice, not a standard. Thirds by rank would not work here: 17 of the 45 kecamatan
+have no one beyond the puskesmas limit even in the rainy season, and 15 no one beyond 2 hours of a hospital (ledger
+L124), so the lowest third would hold only zeros. Under 1%, 1 to 5% and 5% or more read plainly on a map.
+
+![kecamatan_reach sorted by share_pk, with its classes.](images/16-classes.png){fig-alt="The attribute table of kecamatan_reach, sorted by share_pk from the largest. Columns kecamatan, kabupaten, pop_sum, out_pk_wet_sum, out_rs_wet_sum, share_pk, share_rs, class_pk, class_rs and bivar. At the top Kambata Mapambuhang with share_pk 15.8 and share_rs 22.7, class 3-3, then Pinu Pahar 13.6 and 67.0, Matawai La Pawu 9.3 and 12.9, Ngadu Ngala 5.6 and 8.0, all 3-3; Karera 5.2 and 4.4, 3-2; then Rindi, Katala Hamu Lingu and Paberiwai in 2-3, all in Sumba Timur."}
+
+In **Symbology**, choose **Categorized** on `bivar`, click **Classify**, and give the nine values these colours:
+
+| `bivar` | Colour | | `bivar` | Colour | | `bivar` | Colour |
+|---|---|---|---|---|---|---|---|
+| `1-3` | `#c05096` | | `2-3` | `#894a8e` | | `3-3` | `#403b7b` |
+| `1-2` | `#dea5c8` | | `2-2` | `#9e98be` | | `3-2` | `#4a7aa4` |
+| `1-1` | `#e8e8e8` | | `2-1` | `#a5d6dc` | | `3-1` | `#4dacbe` |
+
+The puskesmas share runs from left to right in grey to teal, the hospital share from bottom to top in grey to magenta,
+and each cell mixes the two (each colour channel of the two, multiplied, divided by 232: `qgis/layout_ch16.py`). Low
+for both is light grey, high for both dark blue.
+
+![kecamatan_reach in its nine classes, on the canvas.](images/16-map.png){fig-alt="QGIS with kecamatan_reach on the canvas in the nine colours, project CRS EPSG:9490. The west of the island and much of the north are light grey; pink kecamatan in the centre and the east; four dark blue kecamatan and several purple ones in the south of Sumba Timur; one light teal kecamatan on the north-east coast. In the Layers panel kecamatan_reach and kabupaten are on top, and bivar_legend is expanded to its nine classes, from puskesmas under 1%, hospital under 1% to puskesmas 5% or more, hospital 5% or more."}
+
+How the 45 kecamatan fall (ledger L124):
+
+| | Puskesmas under 1% | 1 to 5% | 5% or more |
+|---|---|---|---|
+| **Hospital 5% or more** | 2 | 4 | 4 |
+| **Hospital 1 to 5%** | 6 | 1 | 1 |
+| **Hospital under 1%** | 26 | 1 | 0 |
+
+The four high on both are Kambata Mapambuhang, Pinu Pahar, Matawai La Pawu and Ngadu Ngala, all in Sumba Timur. And
+one kecamatan the puskesmas map alone would pass over: Tabundung, where 0.6% are beyond the puskesmas limit and 30.5%
+beyond 2 hours of a hospital.
+
+**The legend.** A list of nine colours does not show the two directions. Draw the legend as a 3 x 3 grid of the same
+colours:
+
+1. **Vector creation > Create grid**: **Grid type** Rectangle (Polygon), **Grid extent** `0,30000,8800000,8830000
+   [EPSG:9490]`, **Horizontal spacing** and **Vertical spacing** 10000, **Grid CRS** EPSG:9490. The place is far
+   out at sea on purpose: it is never in the island's map. Save it into `sumba_results.gpkg` as `bivar_legend`.
+2. **Field Calculator** on `bivar_legend`: `class_pk` as `1 + floor((x(centroid(@geometry)) - 0) / 10000)`,
+   `class_rs` as `1 + floor((y(centroid(@geometry)) - 8800000) / 10000)`, and `bivar` as above.
+3. **Copy Style** from `kecamatan_reach` and **Paste Style** on `bivar_legend` (right-click > **Styles**).
+
+Each cell now has the colour of its pair: the column gives the puskesmas class, the row the hospital class.
+
+## 3. The map page
+
+**Project > New Print Layout**, named `bivariate`. In **Layout > Page Properties**, A4, **Landscape**. Then, from the
+**Add Item** menu:
+
+1. **Add Map**, drawn over most of the page. In its **Item Properties**, **Layers**: tick **Lock layers** after
+   showing only `kecamatan_reach` and `kabupaten`, so later changes to the canvas do not change the page.
+2. **Add Map** again, small, to the right: show only `bivar_legend`, zoom it to the grid (**Set Map Extent to Match
+   Main Canvas Extent** after zooming the canvas to the layer), **Lock layers**. This is the legend.
+3. **Add Label** for the title, for the axis names beside the grid (`Hospital: beyond 2 hours`, `Puskesmas: beyond
+   the limit`), for the class names, and for the sources.
+4. **Add Scale Bar**, linked to the first map, in kilometres.
+
+The sources say where every part comes from: the people from WorldPop 2025, the puskesmas from KMK 1690/2024, the
+hospitals from SIRS, roads and rivers from OpenStreetMap, the times from this tutorial, and that the rainy season is a
+scenario (Chapter 9). **Layout > Export as Image** and **Export as PDF**:
+
+![The bivariate map, exported from the layout: kecamatan by the share of their people beyond the puskesmas limit and beyond 2 hours of a hospital, rainy season.](images/16-bivariate.png){fig-alt="An A4 landscape page. Title: Where both the puskesmas and the hospital are out of reach in the rainy season. The map of Sumba: the west and the north are light grey; in the centre and south of Sumba Timur, kecamatan in pink, purple and dark blue, with four dark blue kecamatan in the south-east. To the right, a 3 by 3 colour grid, labelled Hospital: beyond 2 hours on the vertical and Puskesmas: beyond the limit on the horizontal, each with under 1%, 1 to 5%, 5% or more. A scale bar of 60 km and the sources at the bottom."}
+
+![The bivariate layout in the Layout Designer.](images/16-layout.png){fig-alt="The Layout Designer with the bivariate layout on an A4 landscape page: the title, the subtitle, the map of Sumba in the nine colours with a scale bar of 60 km, the 3 by 3 colour grid at the right with its row and column labels and the two axis names, a short explanation under it, and the sources at the bottom. At the right, the Items panel lists the labels, the scale bar and the maps, and the Layout panel shows Reference map Map 1 and Export resolution 300 dpi."}
+
+## 4. The atlas: a page for every kecamatan
+
+The map of the island shows where to look. The atlas gives each kecamatan its own page, for the camat and the
+puskesmas there.
+
+**The chart's layer first.** The page will have a bar chart of the desa of the kecamatan. The **Chart** item can keep
+only the features that intersect the page's kecamatan, but a desa intersects its neighbours too, along the edge they
+share: counted that way, the 470 desa would appear 1,088 times over the 45 pages, Pinu Pahar's page with 12 desa
+instead of its 6 (ledger L125). A point inside each desa touches nothing but its own kecamatan:
+
+1. **Vector geometry > Point on surface** on `desa_reach`, saved into `sumba_results.gpkg` as `desa_points_reach`.
+2. **Field Calculator** on it, two **Decimal number** fields: `desa_share_pk` as `100 * "out_pk_wet_sum" /
+   "wp_sum"`, and `desa_share_rs` as `100 * "out_rs_wet_sum" / "wp_sum"`.
+
+The names matter. `out_rs_wet_sum` is a field of `desa_reach` and of `kecamatan_reach`, the atlas layer. With
+`100 * "out_rs_wet_sum" / "wp_sum"` typed as the chart's value, the hospital bars on Pinu Pahar's page did not draw
+at all; with `"desa_share_rs"`, the same numbers under a name only the desa have, they drew the desa's shares
+(ledger L125). Give the chart's fields names that `kecamatan_reach` does not have.
+
+**The layout.** **Project > New Print Layout**, `kecamatan`, A4 **Portrait**.
+
+1. **Atlas > Atlas Settings**: tick **Generate an atlas**; **Coverage layer** `kecamatan_reach`; **Page name**
+   `"kecamatan"`; **Sort by** `"kabupaten" || ' ' || "kecamatan"`.
+2. **Add Map** at the top half of the page. **Item Properties**: tick **Controlled by Atlas**, **Margin around
+   feature** 15%. Its layers: `puskesmas`, `hospitals`, `kecamatan` and `over_puskesmas_wet_grown`. Style the
+   raster with **Singleband pseudocolor**, **Interpolation** Discrete, two classes: up to 0 fully transparent, above 0
+   red: the cells beyond the limit in the rainy season. Style `kecamatan` with **Rule-based** symbology: the rule
+   `"kec_kemendagri" = attribute(@atlas_feature, 'kec_kemendagri')` with a thick black outline and no fill, and an
+   **ELSE** rule with a white fill at 70% opacity, so that the neighbours fade.
+3. **Add Scale Bar**, linked to the map. Each page has its own scale, so in its **Segments** set **Fit segment
+   width**, 2 segments to the right, 15 to 30 mm wide: the bar then picks round kilometres for each page.
+4. **Add Label** for the title: `Kecamatan [% title("kecamatan") %], Kabupaten [% "kabupaten" %]`. Text between
+   `[%` and `%]` is an expression, worked out for each page.
+5. **Add Label** for the numbers:
+
+   ```
+   People (WorldPop 2025): [% format_number("pop_sum", 0) %]
+   Beyond the puskesmas limit, dry season: [% format_number("out_pk_sum", 0) %] ([% format_number(100 * "out_pk_sum" / "pop_sum", 1) %]%)
+   Beyond the puskesmas limit, rainy season: [% format_number("out_pk_wet_sum", 0) %] ([% format_number(100 * "out_pk_wet_sum" / "pop_sum", 1) %]%)
+   Beyond 2 hours of a hospital, dry season: [% format_number("out_rs_sum", 0) %] ([% format_number(100 * "out_rs_sum" / "pop_sum", 1) %]%)
+   Beyond 2 hours of a hospital, rainy season: [% format_number("out_rs_wet_sum", 0) %] ([% format_number(100 * "out_rs_wet_sum" / "pop_sum", 1) %]%)
+   ```
+
+6. **Add Item > Add Chart**, over the lower part of the page. In its **Item Properties**: **Chart type** Bar chart,
+   tick **Flip axes** so the desa names stand one under the other, and under **Data Source** set **Layer**
+   `desa_points_reach`, **Sort by** `desa`. Add two series with the green plus button; for each, **Modify Series…**
+   sets its **X-axis** and **Y-axis** expressions: `puskesmas` with `"desa"` and `"desa_share_pk"`, `hospital` with
+   `"desa"` and `"desa_share_rs"`. Tick **Use only features intersecting atlas feature**. **Modify Chart
+   Properties…** sets the value axis from 0 to 100 and the colours of the two series: the teal `#4dacbe` and the
+   magenta `#c05096` of the map.
+7. **Add Label** for the pages where the chart has nothing to show:
+   `[% if("out_pk_wet_sum" + "out_rs_wet_sum" < 0.5, 'No one in this kecamatan lives beyond either limit, even in the rainy season.', '') %]`.
+   It shows on 15 of the 45 pages (ledger L125).
+
+![The atlas in the Layout Designer, on the page of Pinu Pahar, with the Atlas panel open.](images/16-atlas.png){fig-alt="The Layout Designer with the atlas preview on, at page 41: PINU PAHAR. The page shows the title Kecamatan Pinu Pahar, Kabupaten Sumba Timur, the map of the kecamatan with red cells and a scale bar of 4 km, five lines of numbers, and a bar chart of six desa. At the right, the Atlas panel: Generate an atlas ticked, Coverage layer kecamatan_reach, Page name kecamatan, Sort by kabupaten and kecamatan joined, Output filename expression kecamatan_ and kec_kemendagri."}
+
+![The Chart item selected, and its settings in Item Properties.](images/16-chart.png){fig-alt="The same page with the chart selected, its handles around it. Item Properties for the Chart: Chart type Bar chart, a Modify Chart Properties button, Flip axes ticked; Data Source: Layer desa_points_reach, Sort by desa ticked, and the series list with puskesmas and hospital."}
+
+**Atlas > Preview Atlas** and the arrows step through the pages. **Atlas > Export Atlas as PDF** writes all 45 pages
+into one file:
+
+![The page of Pinu Pahar, exported from the atlas.](images/16-page.png){fig-alt="An A4 portrait page titled Kecamatan Pinu Pahar, Kabupaten Sumba Timur. A map of the kecamatan with a thick black outline: most of its north and east are red, cells beyond the puskesmas limit in the rainy season; the neighbouring kecamatan are faded. Below, five lines: People 6,720; beyond the puskesmas limit 43 (0.6%) dry and 916 (13.6%) rainy; beyond 2 hours of a hospital 43 (0.6%) dry and 4,500 (67.0%) rainy. Then a bar chart of six desa with a teal and a magenta bar each: Tawui, Wahang and Wangga Mbewa have magenta bars of nearly 100; Wangga Mbewa a teal bar of about 92; Lailunggi 17 and 49; Mahaniwa and Ramuk short bars."}
+
+On Pinu Pahar's page, the six desa say what the kecamatan's 67.0% hides: in three of them, Tawui, Wahang and Wangga
+Mbewa, nearly everyone is more than 2 hours from a hospital in the rainy season, while in Ramuk and Mahaniwa 3% or
+fewer are (ledger L125).
+
+The page numbers come from the same table as Chapter 10's, and so do the charts: on every page the desa add up to
+their kecamatan, and the pages add up to 824,807.2 people, the sum of `kecamatan_reach` (ledger L124, L125).
+
+## 5. Check: the package somewhere else
+
+A package that works only on the computer that made it is not a package. In **Project > Properties > General**, set
+**Save paths** to **Relative** and save. Then copy the whole `sumba/package/` folder somewhere else, to another
+folder or another computer, and open `sumba_results.qgz` from there:
+
+- every layer opens, none with a broken source; the two layouts are there, and the atlas has its 45 pages (ledger
+  L126);
+- open `models/pustu_upgrade.model3` (**Processing Toolbox**, the **Models** button, **Open Existing Model**) and run
+  it as in Chapter 13, section 7: **Candidate** Pustu Kawatu extracted from `pustu_limit` (`"osm_id" = 2264514255`),
+  **Friction** `friction_dry`, **Seconds past the limit now** `over_puskesmas`, **Limit for the candidate, seconds**
+  7200, **Population** `sumba_population_2025`. The candidate's `beyond` is 760.2, Chapter 13's number (ledger L126);
+- open `models/puskesmas_loss.model3` and run it as in Chapter 15, section 3, but with Kataka extracted from
+  `puskesmas_remote` (`"nama" = 'KATAKA'`) as **Lost puskesmas**: 878.8, Chapter 15's (ledger L126).
+
+If a layer shows a red warning sign in the **Layers** panel, its path was saved in full: set **Save paths** to
+**Relative**, save again in the package folder, and copy again.
+
+## 6. The final checklist
+
+Every chapter ended with a check against something outside it. Together they are the reason to trust the report:
+
+| Ch | What was checked | Result | Ledger |
+|---|---|---|---|
+| 1 | The island's area against BPS | 10,900.75 km² on the ellipsoid against BPS's 10,899.42 | L12, L20 |
+| 2 | Puskesmas per kabupaten against KMK and BPS | 10, 16, 10, 24: equal | L7, L28 |
+| 3 | The largest road piece by GRASS against a native service area | 9,605.7 km against 9,605.9 km | L36 |
+| 4 | Population against BPS; desa against kabupaten | WorldPop 0.970 of BPS; desa add up exactly | L13, L41, L47 |
+| 5 | Nearest hub against Voronoi cells | the same puskesmas for all 470 desa | L54 |
+| 6 | A route's time against length / speed by hand | 29.50 against 29.52 minutes | L63 |
+| 7 | GRASS network times against Chapter 6 | within half a second for 466 desa | L72 |
+| 8 | Flat ground; **r.cost** against a script | exact along rows and diagonals; 0.0000 s apart in 90,597 cells | L80 |
+| 9 | Desa on a road against Chapter 7; a closed river | never longer for the 52; a solid line holds | L83, L86 |
+| 10 | Beyond, within and no time against the grid | all four add up to 825,475.6 | L92, L97 |
+| 11 | Four routes to the kabupaten totals | equal to the last digit | L102 |
+| 12 | Our times against Weiss et al. 2020 | differences mapped; under 5 minutes in every kecamatan after two changes | L111 |
+| 13 | The model against the steps | 760.2036 by hand, 760.2 from the model | L116 |
+| 14 | The last round from scratch | equal in every cell; 697.6213 both ways | L119 |
+| 15 | The loss model with nothing lost, and by hand | 807.5, Chapter 10's count; 878.8196 by hand, 878.8 from the model | L121 |
+| 16 | The package moved, the models run from it | 760.2 and 878.8 again | L126 |
+
+Two things the checks cannot do. They cannot say that the data is right: OpenStreetMap has roads that are not there
+and misses some that are, the puskesmas placed from a place name in Chapter 2 sit where the name is, and WorldPop
+spreads people by a model. And they cannot say the scenarios will happen: the rainy season of Chapter 9 and the losses
+of Chapter 15 are what-ifs. Put both on every page that leaves this folder; the sources line of section 3 does.
+
+## Checkpoint
+
+You are done with this tutorial when all of these are true:
+
+1. `sumba/package/` holds `sumba_results.gpkg`, `rasters/`, `models/` and `sumba_results.qgz`.
+2. The bivariate map shows Kambata Mapambuhang, Pinu Pahar, Matawai La Pawu and Ngadu Ngala in dark blue.
+3. The atlas PDF has 45 pages, and Pinu Pahar's chart shows its six desa.
+4. A copy of the folder, opened somewhere else, has no broken layer and gives 760.2 from the Chapter 13 model.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A layer of the package opens grey or in a random colour | **Save layer styles into GeoPackage** was not ticked | run **Package layers** again with it ticked |
+| The chart shows desa of the next kecamatan | the chart reads `desa_reach`, polygons that touch the neighbours | read `desa_points_reach` |
+| The chart's bars are all equal, all full, or missing | the **Y** expression uses a field name that `kecamatan_reach` has too | use `desa_share_pk` and `desa_share_rs` |
+| The title shows `[% title("kecamatan") %]` as text | the expression has an error, such as a function QGIS does not have | **Insert/Edit Expression** in the label shows the error |
+| Every atlas page shows the whole island | **Controlled by Atlas** is not ticked on the map | tick it |
+| Layers broken after the folder is moved | paths saved in full | **Save paths** Relative, save, copy again |
+
+## What comes next
+
+This is the last chapter. The package is what you hand over: a map for the meeting, an atlas for each kecamatan, and
+a folder in which anyone can see, and run again, how every number was made.

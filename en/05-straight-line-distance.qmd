@@ -1,0 +1,201 @@
+---
+title: "Chapter 5: Straight-line distance and catchments"
+glance:
+  build: "the layers `desa_points` and `voronoi_puskesmas` in `sumba.gpkg`, and the straight-line distance from every desa to its nearest puskesmas and hospital"
+  needs: "the project `sumba.qgz` of Chapter 4"
+  time: "about 45 minutes"
+  level: "intermediate; Chapters 1 to 4 done"
+---
+
+# Chapter 5: Straight-line distance and catchments
+
+Part II asks how long the trip to a puskesmas takes. This chapter starts with the simplest answer: the straight line
+from each desa to its nearest facility. Straight lines are quick to draw and easy to explain, and on Sumba they are
+wrong in ways worth seeing before Chapter 6 measures along the roads. The chapter also draws the catchment of each
+puskesmas the straight-line way, with Voronoi polygons, and shows how much the answer depends on where you put the
+people.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- make one point per polygon that is sure to lie inside it, with **Point on surface**;
+- measure the straight line to the nearest facility with **Distance to nearest hub**;
+- add up a field for the features that meet a condition, with an aggregate expression;
+- count people by distance in three ways: desa points, a hexagon grid, and buffers over the population grid;
+- draw catchments with **Voronoi polygons**, and say why they fail as catchments here;
+- check one tool against another that works in a different way.
+
+**Before running** this chapter, finish Chapter 4 and open `sumba/sumba.qgz`. You need `desa_population` from
+Chapter 4, `puskesmas` and `hospitals` from Chapter 2, the boundaries from Chapter 1, and
+`sumba/data/sumba_population_2025.tif`.
+
+## 1. One point for each desa
+
+Distance runs from a point to a point. Permenkes 19/2024 measures the travel time from the farthest desa or
+kelurahan to the puskesmas (ledger L17), so the desa is the unit here, and each desa needs a point.
+
+The obvious choice is the centroid, the centre of gravity of the polygon. Run **Vector geometry > Centroids** on
+`desa_population`. For 8 of the 470 desa the centroid falls outside the desa itself, because the desa is curved or
+in several parts (ledger L48). Kambaniru, in Kecamatan Kambera, is one, though it is a single polygon:
+
+![Kambaniru, with the thick outline, curves around a neighbouring desa. Its centroid (the red cross right of centre) falls in that neighbour; its point on surface (blue, centre) lies inside Kambaniru. The other crosses and points belong to the desa around it.](images/05-centroid.png){fig-alt="Close-up of the desa Kambaniru, drawn with a thick outline, curving around a smaller desa. A red cross lies inside the smaller desa, and a blue point lies inside Kambaniru."}
+
+**Point on surface** always gives a point inside the polygon. Run **Vector geometry > Point on surface** on
+`desa_population`, leave **Create point on surface for each part** unticked, and save the result into `sumba.gpkg`
+as `desa_points`. All 470 points lie inside their own desa, and each keeps `wp_sum`, the people of its desa
+(ledger L48). Remove **Centroids**.
+
+A point for a desa is a simplification: all its people are put in one place. Section 3 measures how much that
+matters.
+
+## 2. The straight line to the nearest facility
+
+**Processing Toolbox > Vector analysis > Distance to nearest hub (line to hub)**:
+
+| Parameter | Value |
+|---|---|
+| Source points layer | `desa_points` |
+| Destination hubs layer | `puskesmas` |
+| Hub layer name attribute | `kode` |
+| Measurement unit | Kilometers |
+
+![Distance to nearest hub (line to hub): from every desa point to the nearest puskesmas, named by its kode.](images/05-hub.png){fig-alt="The Distance to nearest hub (line to hub) dialog with desa_points as source, puskesmas as hubs, kode as the name attribute and Kilometers as the unit."}
+
+Why `kode` and not `nama`? Two puskesmas share the name TANARARA, one in Sumba Timur and one in Sumba Barat
+(ledger L49). A name that is not unique cannot say which facility was the nearest; the KMK code can.
+
+The result, **Hub distance**, is one line per desa with two new fields: `HubName`, the `kode` of the nearest
+puskesmas, and `HubDist`, the length of the line in km. The tool measures on the ellipsoid of the project, set in Chapter 1,
+the same way as `$length`: `HubDist` equals `$length / 1000` of each line. Measured flat on the map, in the metres of
+EPSG:9490, the 470 lines are 0.08% longer in total, and none by more than 24 m (ledger L49). Style the lines **Graduated** on `HubDist` with three
+classes by hand: 0 to 5, 5 to 10 and over 10 km.
+
+![The straight line from every desa to its nearest puskesmas, green up to 5 km, orange to 10 km, red beyond.](images/05-lines.png){fig-alt="Map of Sumba with short lines from each desa point to a puskesmas, forming stars around each puskesmas; most lines are green, some orange, a few red in the east."}
+
+**Vector analysis > Basic statistics for fields** on `HubDist` gives a median of 4.15 km and a maximum of 16.03 km,
+from Konda Maloba in Kecamatan Katiku Tana Selatan to Puskesmas Lewa Tidahu. Ten lines have a length of 0: in Chapter
+2, ten puskesmas were placed at the point on surface of their desa, so those desa points are the puskesmas (ledger
+L49).
+
+How many people live more than 5 km from a puskesmas in a straight line? Open the **Field Calculator** on **Hub
+distance** and type, in the expression box, `sum("wp_sum", filter:="HubDist" > 5)`. The preview shows the answer
+without making a field. Then the same with 10:
+
+| Straight line to the nearest | Over 5 km | Over 10 km | Median | Longest |
+|---|---|---|---|---|
+| puskesmas | 199 desa, 308,788 people (37.4%) | 34 desa, 38,623 people (4.7%) | 4.15 km | 16.03 km |
+| hospital | 420 desa, 611,218 people (74.1%) | 342 desa, 450,933 people (54.7%) | 15.33 km | 61.14 km |
+
+The hospital row comes from the same tool with `hospitals` as hubs (ledger L50). The longest line to a hospital runs
+61.1 km, from Kabaru in Kecamatan Rindi to RS Pratama Umbu Hunga Meha Nggongi.
+
+## 3. Where you put the people changes the answer
+
+A desa point puts all the people of a desa in one place. Two other ways spread them out.
+
+**A hexagon grid.** **Vector creation > Create grid**: Grid type **Hexagon (Polygon)**, Grid extent **Calculate from
+Layer > kabupaten**, Horizontal spacing `2000`, Vertical spacing `2000`, Grid CRS EPSG:9490. It makes 7,198 hexagons
+of 3.46 km² each. Keep those that touch the island: **Vector selection > Extract by location**, where the features
+intersect `kabupaten`: 3,359 remain. Add up the people in each with **Zonal statistics** (`sumba_population_2025`,
+prefix `wp_`, Sum), make the centre of each with **Centroids**, and run **Distance to nearest hub (points)** from the
+centres to `puskesmas`, as before.
+
+![Hexagons of 2 km with people in them, coloured by the straight line from their centre to the nearest puskesmas.](images/05-hexagons.png){fig-alt="Map of Sumba covered in hexagons, green near the puskesmas, orange further away and red in a few patches, mostly in the east."}
+
+**Buffers over the population grid.** **Vector geometry > Buffer** on `puskesmas`, Distance `5000` (metres, the
+units of the layer), **Dissolve result** ticked. Run **Zonal statistics** (Sum) on the buffer: that is everyone whose
+cell lies within 5 km of a puskesmas, cell by cell. The people beyond are the total of Chapter 4 minus that sum.
+**Buffer** measures flat on the map, where the hub tool measures on the ellipsoid; on Sumba the two differ by about
+0.1%.
+
+| People beyond the straight line | 5 km | 10 km |
+|---|---|---|
+| desa points | 308,788 (37.4%) | 38,623 (4.7%) |
+| hexagons of 2 km | 261,039 (31.6%) | 44,379 (5.4%) |
+| WorldPop cells, by buffer | 261,587 (31.7%) | 46,253 (5.6%) |
+
+The hexagons and the cells agree within a few thousand people (ledger L51). The desa points count 47,000 more people
+beyond 5 km, and 7,600 fewer beyond 10 km. A desa point lies somewhere in the middle of the desa, while its people
+live where the buildings are, and the two need not be close. The hexagon shares are of the hexagons' own total,
+825,462, which includes people in cells outside the kabupaten boundaries.
+
+Distance counted at the desa point is still the right unit for the question in Permenkes 19/2024, which is about the
+farthest desa. Counting people is a different question, and for that the cells are closer to the truth. Part III
+counts people cell by cell.
+
+## 4. Voronoi catchments
+
+A Voronoi polygon around a puskesmas holds every place that is nearer to it than to any other puskesmas: a
+straight-line catchment. **Vector geometry > Voronoi polygons** on `puskesmas`:
+
+![Voronoi polygons with a buffer region of 20%, so the cells cover the whole island.](images/05-voronoi-dialog.png){fig-alt="The Voronoi polygons dialog with puskesmas as input and Buffer region set to 20 percent."}
+
+Set **Buffer region (% of extent)** to `20`. With the default, 0, the cells stop at the box around the puskesmas
+themselves: clipped to the island they cover 10,125.4 of its 10,921.2 km², and 34 desa points fall outside every
+cell. At 10% one desa point is still left out; at 20% the cells cover the whole island (ledger L52). Then
+**Vector overlay > Clip** the result with `kabupaten`, so the cells end at the coast, and save it into `sumba.gpkg` as
+`voronoi_puskesmas`.
+
+![Voronoi catchments of the 60 puskesmas (red) over the kecamatan (grey).](images/05-voronoi.png){fig-alt="Map of Sumba divided into 60 polygons with red outlines, each around one puskesmas point, drawn over the grey kecamatan boundaries; the red and grey lines rarely follow each other."}
+
+The 60 cells range from 31.8 to 510.0 km², with a median of 148.7 km². They take no notice of the kecamatan: 59 of
+the 60 cells reach more than 1 ha into two or more kecamatan (ledger L52). Permenkes 19/2024 puts a puskesmas in
+every kecamatan (ledger L17), yet for 149 desa, with 283,173 people, the nearest puskesmas in a straight line lies in
+another kecamatan, and for 21 desa, with 26,021 people, in another kabupaten (ledger L53).
+
+## 5. What a straight line does not see
+
+Lines run across whatever lies between. On Sumba (ledger L53):
+
+- **Sea.** Praisalura, in Kecamatan Karera, is the one desa whose point is off the main island: its land is small
+  islands off the south coast. Its line to the nearest puskesmas, Nggongi, runs 7.0 km over the sea.
+- **Rivers.** 130 of the 470 lines to a puskesmas cross a river mapped in OpenStreetMap. Chapter 4 found that 106
+  road crossings of a river have no bridge mapped.
+- **Roads.** A straight line does not follow a road at all. Chapter 6 measures the trip along the road network of
+  Chapter 3, and the difference is the point of Part II.
+
+![Praisalura: the straight line to Puskesmas Nggongi crosses the sea.](images/05-sea.png){fig-alt="Close-up of a small island south of Sumba with a line from its desa point across the sea to a puskesmas on the main island."}
+
+## 6. Check: the same nearest puskesmas by both tools
+
+**Distance to nearest hub** compares distances; **Voronoi polygons** draws the edges where distances are equal. If
+both are right, each desa point lies in the cell of the puskesmas that the hub tool found.
+
+1. Run **Distance to nearest hub (points)** with the same settings as in section 2: it gives the desa points with
+   `HubName` and `HubDist`, as points this time.
+2. **Vector general > Join attributes by location**: Join to features in the result of step 1, where the features
+   **are within** `voronoi_puskesmas`, Fields to add `kode` and `nama`, Join type **Take attributes of the first
+   matching feature only (one-to-one)**, Joined field prefix `voronoi_`.
+3. Open the attribute table of **Joined layer** and filter it with `"HubName" <> "voronoi_kode"`.
+
+![The joined table filtered to the desa where the two tools disagree: none of 470.](images/05-check.png){fig-alt="An attribute table with the columns desa, kecamatan, kabupaten, wp_sum, HubName, HubDist, voronoi_kode and voronoi_nama, and no rows."}
+
+No row remains: for all 470 desa the two tools name the same puskesmas (ledger L54). `HubName` is text and `kode` a
+number; QGIS compares them as values, and every pair matches. If rows remain, check that the Voronoi used a buffer
+region of 20%, and that the hub field was `kode` and not `nama`.
+
+## Checkpoint
+
+You are ready for Chapter 6 when all of these are true:
+
+1. `sumba.gpkg` holds `desa_points` (470 points, each inside its desa, with `wp_sum`) and `voronoi_puskesmas` (60
+   cells that cover the island).
+2. The straight line from the desa to the nearest puskesmas has a median of 4.15 km and a maximum of 16.03 km.
+3. You can say how many people live beyond 5 km by desa points (308,788) and by cells (261,587), and why they differ.
+4. The filter `"HubName" <> "voronoi_kode"` on the joined layer shows no rows.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Some desa points lie outside their desa | **Centroids** was used | use **Point on surface** |
+| Two desa have the nearest puskesmas `TANARARA`, and the check fails for some | the hub field was `nama`, which is not unique | use `kode` |
+| `HubDist` is in metres, thousands of times too large | Measurement unit was left on Meters | run it again with Kilometers |
+| Some desa points have no `voronoi_kode` | the Voronoi buffer region was 0 or 10% | run **Voronoi polygons** again with 20 |
+| A tool refuses **Hub distance** with "invalid geometry" | the ten lines of length 0 are not valid lines | use the points version of the tool, or `desa_points`, as input |
+| The people beyond 5 km by buffer differ by some 3,000 from the table | a different number of buffer segments | leave **Segments** at 5; with 16 the answer is 258,233 |
+
+## What comes next
+
+Straight lines say how far, not how long. Chapter 6 gives each road class a speed, finds the fastest route from one
+desa to its puskesmas along the network of Chapter 3, and draws the area a puskesmas reaches within 30, 60 and 120
+minutes.

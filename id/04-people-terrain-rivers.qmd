@@ -1,0 +1,304 @@
+---
+title: "Bab 4: Penduduk, medan, dan sungai"
+glance:
+  build: "layer `desa_population` dan `river_crossings` di `sumba.gpkg`, serta `dem_9490.tif` dan `landcover_9490.tif` pada satu grid 100 m dalam EPSG:9490"
+  needs: "proyek `sumba.qgz` dari Bab 3"
+  time: "sekitar 50 menit"
+  level: "menengah; Bab 1 sampai 3 sudah selesai"
+translated-from: 3337d59df4a9
+---
+
+# Bab 4: Penduduk, medan, dan sungai
+
+Waktu tempuh penting karena ada orang yang menempuhnya. Bab ini mendatangkan layer-layer lain yang dibutuhkan model
+perjalanan di Bagian II dan III. Yang pertama adalah tempat penduduk tinggal, dari dua grid penduduk yang hasilnya berbeda. Yang lain adalah seberapa tinggi dan seperti apa permukaan tanahnya, serta tempat jalan-jalan dari Bab 3
+menyeberangi sungai.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- menjumlahkan grid penduduk di dalam poligon dengan **Zonal statistics**;
+- membandingkan dua grid penduduk satu sama lain dan dengan jumlah resmi, lalu menentukan mana yang dipakai;
+- melakukan join (penggabungan) tabel tanpa geometri ke sebuah layer berdasarkan field kode;
+- menempatkan dua raster pada satu grid dalam CRS terproyeksi dengan **Warp (reproject)**, dan memilih metode
+  resampling untuk masing-masing;
+- menghitung kelas raster di dalam poligon dengan **Zonal histogram**;
+- menemukan tempat dua layer garis berpotongan dengan **Line intersections**, dan memberi label setiap perlintasan
+  dari tag jalannya.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 3 dan buka `sumba/sumba.qgz`. Anda membutuhkan `roads` dari Bab 3,
+batas wilayah dari Bab 1, dan file-file berikut di `sumba/data`, yang disalin ke sana di Bab 1:
+`sumba_population_2025.tif`, `sumba_ghsl_2025.tif`, `sumba_dem.tif`, `sumba_landcover.tif`, `bps_sumba.csv`, dan
+`sumba_osm.gpkg`.
+
+## 1. Dua grid penduduk
+
+Grid penduduk menyebarkan penduduk yang dihitung dalam sensus ke sel-sel. Dua grid yang terkenal melakukannya dengan
+cara berbeda:
+
+| | WorldPop R2025A | GHS-POP R2023A (GHSL) |
+|---|---|---|
+| File | `sumba_population_2025.tif` | `sumba_ghsl_2025.tif` |
+| Sel | 3 detik busur (sekitar 100 m), EPSG:4326 | 100 m, World Mollweide (ESRI:54009) |
+| Tempat penduduk ditempatkan | hanya di sel yang ditandai sebagai permukiman ("constrained") | di sel dengan area terbangun, lebih banyak di tempat yang area terbangunnya lebih luas |
+| Dibuat dari | layer permukiman yang disusun dari peta area terbangun GHSL dan dua dataset jejak bangunan | unit sensus GPW v4.11, disebarkan menurut area terbangun GHSL |
+
+Kolom WorldPop berasal dari pernyataan rilisnya (Dasar QGIS, baris L83 di ledger-nya), kolom GHSL dari paket data
+GHSL (ledger L39). Kedua grid bebas dipakai dengan mencantumkan atribusi (ledger L11, L39).
+
+Tambahkan kedua raster ke proyek (**Layer > Add Layer > Add Raster Layer**, dari `sumba/data`). QGIS menampilkan
+`sumba_ghsl_2025` dalam CRS-nya sendiri, Mollweide, dan memproyeksikannya ulang secara langsung (on the fly) ke CRS
+proyek. Beri keduanya gaya yang sama agar bisa dibandingkan: **Properties > Symbology**, **Singleband pseudocolor**,
+Min 0, Max 40, gradasi warna dari putih ke merah tua. Lalu perbesar ke Waibakul, kota di Sumba Tengah, di sekitar RS
+Umum Daerah Waibakul:
+
+![WorldPop 2025 di sekitar Waibakul: sedikit penduduk di banyak sel, di mana pun ada bangunan.](images/04-worldpop.png){fig-alt="Peta sel penduduk WorldPop di sekitar Waibakul. Sel-sel pucat tersebar luas di sepanjang jalan dan di antara desa, dengan sel-sel yang lebih gelap di kota."}
+
+![GHSL 2025 di tempat yang sama: lebih banyak penduduk di lebih sedikit sel.](images/04-ghsl.png){fig-alt="Peta sel penduduk GHSL di area yang sama. Lebih sedikit sel yang berwarna, dan sel-sel di kota lebih gelap daripada di WorldPop."}
+
+Kedua grid menempatkan penduduk di tempat yang sangat berbeda (ledger L40):
+
+| | WorldPop | GHSL |
+|---|---|---|
+| Sel yang memiliki nilai, di kotak di sekitar Sumba | 258.002 | 1.282.823 |
+| Sel dengan lebih dari 0 jiwa | 257.868 | 88.527 |
+| Penduduk terbanyak dalam satu sel | 127,6 | 440,9 |
+
+GHSL memberi nilai pada sel lima kali lebih banyak daripada WorldPop, sebagian besar bernilai 0, dan hanya
+menempatkan penduduk di 88.527 sel. WorldPop tidak memberi nilai di tempat yang tidak ada bangunannya, dan ada
+penduduk di hampir setiap sel yang memiliki nilai. Dengan sel berpenduduk yang jumlahnya hanya sepertiga, sel GHSL
+yang terpadat memuat penduduk 3,5 kali lebih banyak daripada sel terpadat WorldPop. Hal ini penting bagi tutorial
+ini: peta waktu tempuh menghitung penduduk di setiap sel, dan kedua grid berbeda tentang letak sel-sel itu.
+
+## 2. Dibandingkan dengan BPS, per kabupaten
+
+BPS menerbitkan jumlah penduduk setiap kabupaten setiap tahun. Jumlahkan setiap grid di dalam setiap kabupaten dan
+bandingkan.
+
+1. **Processing Toolbox > Raster analysis > Zonal statistics**. Input layer `kabupaten`, Raster layer
+   `sumba_population_2025`, Output column prefix `wp_`, Statistics to calculate: hanya **Sum**. Jalankan. Hasilnya
+   adalah layer baru, **Zonal Statistics**, dengan field `wp_sum`.
+2. Jalankan **Zonal statistics** lagi, pada layer **Zonal Statistics** itu, dengan Raster layer `sumba_ghsl_2025`
+   dan prefiks `ghsl_`. Kabupaten berada dalam EPSG:9490 dan rasternya dalam Mollweide; tool ini menanganinya untuk
+   Anda. Sekarang kedua jumlah itu berdampingan.
+3. Tambahkan `bps_sumba.csv` sebagai tabel: **Layer > Add Layer > Add Delimited Text Layer**, **Geometry
+   Definition** **No geometry (attribute only table)**, dan di bawah **Record and Fields Options** hilangkan centang
+   **Detect field types**. Tabel ini memuat 152 nilai dari tujuh tabel BPS (ledger L12). Klik kanan tabel itu >
+   **Filter**, dan pertahankan satu baris per kabupaten yang Anda butuhkan:
+   `"variabel" = 'Jumlah Penduduk' AND "tahun" = '2025'`. Tersisa empat baris.
+4. **Vector general > Join attributes by field value**: Input layer **Zonal Statistics** yang kedua, Table field
+   `kab_bps`, Input layer 2 `bps_sumba`, Table field 2 `kab_bps`, Layer 2 fields to copy `nilai`, Join type **Take
+   attributes of the first matching feature only (one-to-one)**, Joined field prefix `bps_`. Jalankan.
+5. `bps_nilai` berupa teks, dalam ribuan, dengan koma desimal: `157,6`. Buka tabel atribut **Joined layer**, lalu
+   **Field Calculator**. Centang **Create virtual field**, nama `bps`, tipe **Decimal number (real)**, ekspresi
+   `to_real(replace("bps_nilai", ',', '.')) * 1000`. Tambahkan dua virtual field lagi dengan cara yang sama:
+   `wp_ratio` sebagai `round("wp_sum" / "bps", 3)` dan `ghsl_ratio` sebagai `round("ghsl_sum" / "bps", 3)`.
+
+Mengapa centang **Detect field types** dihilangkan? Jika dicentang, QGIS membaca `kab_bps` di CSV sebagai bilangan
+bulat, sedangkan `kab_bps` di `sumba.gpkg` berupa teks. **Join attributes by field value** lalu tidak menemukan satu
+pun pasangan dan membiarkan `bps_nilai` kosong di setiap baris, tanpa pesan galat (ledger L42). Sebuah join
+membutuhkan tipe yang sama di kedua sisi.
+
+![Kedua grid dijumlahkan per kabupaten, di samping BPS 2025.](images/04-bps.png){fig-alt="Tabel atribut dengan satu baris per kabupaten dan kolom wp_sum, ghsl_sum, bps_nilai, bps, wp_ratio, dan ghsl_ratio."}
+
+| Kabupaten | WorldPop | GHSL | BPS 2025 | WorldPop / BPS | GHSL / BPS |
+|---|---|---|---|---|---|
+| Sumba Barat | 154.443 | 144.236 | 157.600 | 0,980 | 0,915 |
+| Sumba Timur | 258.487 | 278.148 | 263.000 | 0,983 | 1,058 |
+| Sumba Tengah | 90.151 | 77.383 | 94.200 | 0,957 | 0,821 |
+| Sumba Barat Daya | 321.727 | 347.791 | 335.500 | 0,959 | 1,037 |
+| **Sumba** | **824.807** | **847.558** | **850.300** | **0,970** | **0,997** |
+
+Untuk pulau secara keseluruhan, GHSL lebih dekat: 0,3% di bawah BPS, sedangkan WorldPop 3,0% di bawah. Per
+kabupaten, keadaannya terbalik. WorldPop berselisih paling banyak 4,3% dari BPS di keempat kabupaten. GHSL 17,9% di
+bawah di Sumba Tengah dan 5,8% di atas di Sumba Timur (ledger L41). Angka-angka WorldPop sama dengan yang ditemukan
+`sample-data/check_sample.py` di luar QGIS (ledger L13).
+
+**Tutorial ini memakai WorldPop.** Pertanyaannya adalah siapa yang tinggal jauh dari puskesmas, sehingga tempat
+penduduk berada lebih penting daripada berapa jumlahnya di seluruh pulau. WorldPop 2 sampai 4% di bawah BPS di
+setiap kabupaten, sebuah bias yang menggeser setiap hitungan ke bawah dengan proporsi yang kurang lebih sama. Galat
+GHSL berganti tanda dari satu kabupaten ke kabupaten berikutnya. Biarkan `sumba_ghsl_2025` di proyek sebagai
+pembanding.
+
+## 3. Penduduk per desa
+
+Jalankan dua langkah yang sama pada `desa`: **Zonal statistics** dengan `sumba_population_2025` (prefiks `wp_`, Sum),
+lalu pada hasilnya dengan `sumba_ghsl_2025` (prefiks `ghsl_`, Sum). Di dialog kedua, atur **Zonal Statistics** ke
+**Save to GeoPackage**, pilih `sumba/data/sumba.gpkg`, dan beri nama layer `desa_population`. Setiap desa kini
+memiliki `wp_sum` dan `ghsl_sum`.
+
+Untuk melihat di desa mana kedua grid berbeda, beri gaya `desa_population` menurut rasio keduanya.
+**Properties > Symbology > Graduated**; untuk Value klik **ε** dan ketik `"ghsl_sum" / "wp_sum"`. Atur **Classes** ke
+5, lalu klik dua kali setiap rentang nilai dan ketik batas-batasnya: di bawah 0,5, 0,5 sampai 0,8, 0,8 sampai 1,25, 1,25 sampai 2, dan di atas 2, dari merah melalui putih ke biru.
+
+![GHSL dibandingkan dengan WorldPop per desa: merah bila GHSL memiliki lebih sedikit penduduk, biru bila lebih banyak.](images/04-desa.png){fig-alt="Peta desa-desa di Sumba yang diwarnai menurut rasio penduduk GHSL terhadap WorldPop. Sebagian besar desa berwarna putih atau oranye pucat; beberapa berwarna merah pekat atau biru."}
+
+| GHSL / WorldPop | Desa |
+|---|---|
+| di bawah 0,5 | 11 |
+| 0,5 sampai 0,8 | 177 |
+| 0,8 sampai 1,25 | 240 |
+| 1,25 sampai 2 | 39 |
+| di atas 2 | 3 |
+
+Di desa median, penduduk menurut GHSL adalah 0,86 kali penduduk menurut WorldPop, padahal secara total GHSL memiliki
+lebih banyak penduduk. Tiga desa tempat GHSL memiliki penduduk lebih dari dua kali lipat adalah Hambala, Kambajawa,
+dan Matawai, semuanya di Kecamatan Kota Waingapu. Rasio terendah ada di Praisalura di Kecamatan Karera: 409 jiwa di
+WorldPop dan 7 di GHSL (ledger L43). GHSL menempatkan lebih banyak penduduk di Waingapu dan lebih sedikit di sebagian
+besar desa lain, padahal penduduk yang jauh dari kotalah yang menjadi pokok bahasan tutorial ini. Menurut WorldPop,
+median penduduk desa adalah 1.350 jiwa; desa terkecil berpenduduk 183 jiwa dan yang terbesar, Kambajawa, 14.771 jiwa.
+
+## 4. Ketinggian dan tutupan lahan pada satu grid
+
+`sumba_dem.tif` dan `sumba_landcover.tif` berada pada grid WorldPop, dalam derajat (ledger L10). Berjalan kaki di
+luar jalan, di Bab 8, membutuhkan keduanya dalam meter, pada satu grid, sehingga setiap sel raster yang satu tepat
+berimpit dengan sel raster yang lain.
+
+**Processing Toolbox > GDAL > Raster projections > Warp (reproject)**, sekali untuk masing-masing:
+
+| | DEM | Tutupan lahan |
+|---|---|---|
+| Input layer | `sumba_dem` | `sumba_landcover` |
+| Target CRS | EPSG:9490 | EPSG:9490 |
+| Resampling method to use | **Bilinear (2x2 Kernel)** | **Nearest Neighbour** |
+| Output file resolution in target georeferenced units | 100 | 100 |
+| Georeferenced extents of output file to be created | **Calculate from Layer > kabupaten** | **Calculate from Layer > kabupaten** |
+| Reprojected | `sumba/data/dem_9490.tif` | `sumba/data/landcover_9490.tif` |
+
+![Warp (reproject) untuk DEM: EPSG:9490, bilinear, 100 m. Extent-nya ada lebih ke bawah di dialog.](images/04-warp.png){fig-alt="Dialog Warp (reproject) dengan DEM sebagai input, target CRS EPSG:9490 - SRGI2013 / UTM zone 50S, resampling Bilinear (2x2 Kernel), dan resolusi 100."}
+
+Pilihan resampling-lah yang penting. Ketinggian adalah hasil pengukuran: sel baru yang jatuh di antara empat sel lama
+bisa mengambil rata-rata tertimbang keempatnya, dan itulah yang dilakukan **Bilinear**. Tutupan lahan adalah nomor
+kelas: rata-rata 10 (tutupan pohon) dan 30 (padang rumput) adalah 20, semak belukar, kelas yang tidak dimiliki kedua
+sel itu. **Nearest Neighbour** mengambil kelas sel lama yang terdekat.
+
+Extent (batas cakupan) dan resolusi yang sama menempatkan kedua raster pada satu grid: 2.105 kali 1.173 sel berukuran
+100 m, dengan koordinat timur dari 711.532,56 sampai 922.032,56 m dan koordinat utara dari 8.856.008,83 sampai
+8.973.308,83 m. GDAL mempertahankan sudut kiri atas extent yang Anda berikan dan mengisinya dengan sel-sel utuh,
+sehingga grid berhenti 47 m sebelum batas extent kabupaten di timur dan 29 m sebelumnya di selatan (ledger L44):
+kurang dari satu sel. DEM kini berkisar dari -0,1 sampai 1.198,7 m. Pada grid berderajat, sel tertinggi adalah
+1.209,25 m (ledger L10); bilinear sedikit menghaluskan puncaknya.
+
+Beri gaya `landcover_9490` dengan warna WorldCover: **Properties > Symbology > Paletted/Unique values**,
+**Classify**, lalu beri setiap nilai warna dan labelnya (10 Tree cover, 20 Shrubland, 30 Grassland, 40 Cropland,
+50 Built-up, 60 Bare/sparse vegetation, 80 Permanent water bodies, 90 Herbaceous wetland, 95 Mangroves).
+
+![Tutupan lahan pada grid 100 m dalam EPSG:9490. Laut di dekat pantai adalah kelas 80, air; lebih jauh dari pantai, WorldCover tidak memiliki data (ledger L10).](images/04-landcover.png){fig-alt="Peta Sumba dengan kelas tutupan lahan: tutupan pohon berwarna hijau tua dan padang rumput berwarna kuning berbagi sebagian besar pulau, dengan petak-petak kecil lahan pertanian berwarna merah muda dan area terbangun berwarna merah di kota-kota. Laut di sekelilingnya berwarna biru."}
+
+Untuk menghitung tutupan lahan di setiap kabupaten, jalankan **Raster analysis > Zonal histogram**: Raster layer
+`landcover_9490`, Vector layer containing zones `kabupaten`, Output column prefix `lc_`. Setiap kelas menjadi field
+yang memuat jumlah sel, dan satu sel 100 m sama dengan satu hektare.
+
+| Kabupaten | Tutupan pohon (10) | Padang rumput (30) | Lahan pertanian (40) | Kelas lain |
+|---|---|---|---|---|
+| Sumba Barat | 55.409 | 16.752 | 2.933 | 563 |
+| Sumba Timur | 274.796 | 411.879 | 7.656 | 4.944 |
+| Sumba Tengah | 90.880 | 85.025 | 2.496 | 497 |
+| Sumba Barat Daya | 112.080 | 24.310 | 1.236 | 656 |
+| **Sumba** | **533.165** (48,8%) | **537.966** (49,3%) | **14.321** (1,3%) | **6.660** (0,6%) |
+
+Sumba Timur sebagian besar padang rumput, bagian barat sebagian besar tutupan pohon (ledger L44). Di luar jalan,
+Bab 8 memberi setiap kelas kecepatan berjalan kakinya sendiri.
+
+## 5. Tempat jalan menyeberangi sungai
+
+Pada musim hujan, sungai bisa memutus jalan yang menyeberanginya tanpa jembatan. Bab 9 memakai hal ini untuk
+skenario musim hujan. Di sini Anda menemukan perlintasannya.
+
+1. Tambahkan layer `waterways` dari `sumba/data/sumba_osm.gpkg`. Layer ini memuat 1.886 way: 386 bertag `river`,
+   1.419 `stream`, dan 81 `canal`. Pertahankan sungainya: **Extract by expression**, `"waterway" = 'river'`, dan beri
+   nama hasilnya `rivers`. Menurut `$length`, panjang totalnya 2.412,9 km.
+2. **Vector overlay > Line intersections**: Input layer `roads`, Intersect layer `rivers`. Input fields to keep:
+   `osm_id`, `highway`, `name`, `bridge`, `ford`, `tunnel`, `comp`. Intersect fields to keep: `osm_id`, `name`,
+   `intermittent`, dengan Intersect fields prefix `river_`. Simpan hasilnya ke `sumba.gpkg` sebagai
+   `river_crossings`.
+3. OpenStreetMap memetakan jembatan dengan memotong jalan di kedua ujung jembatan dan memberi tag `bridge=yes` pada
+   potongan tengahnya. Arungan, tempat air mengalir di atas jalan, diberi tag `ford=yes` (ledger L46). Tambahkan
+   field `crossing` ke `river_crossings` dengan **Field Calculator** (bukan virtual, Text):
+
+   ```
+   CASE WHEN "bridge" IS NOT NULL THEN 'bridge'
+        WHEN "ford" IS NOT NULL THEN 'ford'
+        ELSE 'no tag' END
+   ```
+
+4. Beri gaya `river_crossings` **Categorized** menurut `crossing`: hijau untuk `bridge`, oranye untuk `ford`, merah
+   untuk `no tag`.
+
+![Tempat jalan menyeberangi sungai: hijau dengan jembatan, oranye arungan, merah tanpa tag.](images/04-crossings.png){fig-alt="Peta Sumba dengan jalan berwarna abu-abu, sungai berwarna biru, dan titik-titik perlintasan berwarna hijau, oranye, atau merah."}
+
+**Line intersections** menghasilkan 307 titik, di 301 tempat: enam tempat masing-masing memiliki dua titik, yaitu
+tempat dua garis jalan, atau dua garis sungai, bertemu di perlintasan itu. Semua 307 titik berada di kepingan
+terbesar jaringan (`comp` = 1). Lima belas bertag `ford=yes`, tetapi tujuh di antaranya juga bertag jembatan, dan
+`CASE` mendahulukan jembatan (ledger L45):
+
+| Kelas jalan | Jembatan | Arungan | Tanpa tag |
+|---|---|---|---|
+| trunk | 27 | | 1 |
+| primary | 6 | | |
+| secondary | 43 | | 9 |
+| tertiary | 34 | 2 | 16 |
+| unclassified | 55 | 1 | 54 |
+| residential | 19 | 2 | 7 |
+| track | 8 | 3 | 18 |
+| service | 1 | | 1 |
+| **Semua** | **193** | **8** | **106** |
+
+Jalan utama menyeberangi sungai lewat jembatan: 76 dari 86 perlintasan trunk, primary, dan secondary. Dari 106
+perlintasan tanpa tag, 72 berada di jalan `unclassified` dan track. Sebanyak 68 dari 106 berada di sungai yang
+bernama; Luku Waikoka sendiri memiliki 10.
+
+![Satu perlintasan tanpa tag, dari dekat: jalan tertiary di atas sungai, tanpa potongan jembatan.](images/04-crossing.png){fig-alt="Tampilan dekat jalan abu-abu yang menyeberangi sungai biru, dengan titik merah di tempat keduanya bertemu."}
+
+"Tanpa tag" tidak membuktikan bahwa tidak ada jembatan. Itu hanya berarti belum ada yang memetakannya. Gorong-gorong,
+tempat sungai mengalir di bawah jalan (ledger L46), tidak meninggalkan jejak pada jalan di sini: field `tunnel`
+kosong di ke-307 perlintasan. OpenStreetMap tidak bisa membedakan kasus-kasus ini, begitu pula bab ini. Bab 9 akan
+menyatakan sebagai asumsi bagaimana ke-106 perlintasan itu diperlakukan.
+
+## 6. Pemeriksaan: jumlah penduduk dibandingkan dengan BPS
+
+Tiga pemeriksaan menutup bab ini.
+
+**Kabupaten dibandingkan dengan BPS.** Di tabel hasil join pada bagian 2, `wp_ratio` berada antara 0,957 dan 0,983,
+dan untuk pulau 0,970. Angka-angka ini sama dengan jumlah yang ditemukan `sample-data/check_sample.py` dengan program
+lain (ledger L13, L41).
+
+**Desa dibandingkan dengan kabupaten.** Desa membagi habis kabupaten, sehingga jumlah penduduknya harus sama dengan
+total kabupaten. Jalankan **Vector analysis > Statistics by categories** pada `desa_population`: Field to calculate
+statistics on `wp_sum`, Field(s) with categories `kabupaten`.
+
+![wp_sum dari desa_population dijumlahkan per kabupaten.](images/04-check.png){fig-alt="Tabel Statistics by category dengan satu baris per kabupaten, jumlah desa, dan jumlah wp_sum."}
+
+Setiap `sum` sama dengan `wp_sum` kabupatennya di bagian 2, sampai selisih yang jauh lebih kecil dari satu jiwa:
+154.443, 258.487, 90.151, dan 321.727 (ledger L47). Jika ada yang kurang, sebuah desa terlewat dari statistik zonal,
+atau layer desa sedang difilter.
+
+**Kedua raster pada satu grid.** Buka **Properties > Information** untuk `dem_9490` dan untuk `landcover_9490`.
+Keduanya harus menyatakan EPSG:9490, lebar 2105, tinggi 1173, dan extent yang sama.
+
+## Checkpoint
+
+Anda siap untuk Bab 5 bila semua hal ini benar:
+
+1. `sumba.gpkg` memuat `desa_population` (470 desa, dengan `wp_sum` dan `ghsl_sum`) dan `river_crossings` (307
+   titik, dengan field `crossing`).
+2. Total WorldPop per kabupaten adalah 0,957 sampai 0,983 dari BPS 2025, dan jumlah desa-desanya sama dengan total
+   itu.
+3. `sumba/data` memuat `dem_9490.tif` dan `landcover_9490.tif`, keduanya 2.105 kali 1.173 sel berukuran 100 m dalam
+   EPSG:9490.
+4. `river_crossings` memiliki 193 `bridge`, 8 `ford`, dan 106 `no tag`.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| `bps_nilai` kosong di setiap baris setelah join | **Detect field types** dicentang: `kab_bps` berupa angka di CSV dan teks di `sumba.gpkg` | tambahkan lagi `bps_sumba.csv` dengan centang itu dihilangkan; filter dengan `'2025'` dalam tanda kutip |
+| `sumba_ghsl_2025` tidak berimpit dengan layer lain | CRS layer diubah secara manual | **Properties > Source**: CRS harus ESRI:54009, World Mollweide |
+| Tutupan lahan memiliki nilai yang bukan kelas WorldCover | **Bilinear** dipakai untuk tutupan lahan | jalankan lagi **Warp (reproject)** dengan **Nearest Neighbour** |
+| `dem_9490` dan `landcover_9490` berbeda ukuran | extent atau resolusi yang diberikan untuk salah satunya berbeda | beri keduanya 100 dan extent `kabupaten` |
+| **Raster layer unique values report** menampilkan sejuta sel kelas 80, air | laporan itu menghitung seluruh raster, termasuk laut | hitung di dalam kabupaten dengan **Zonal histogram** |
+
+## Selanjutnya
+
+Bagian I selesai: fasilitas, jaringan jalan, penduduk, medan, dan perlintasan sungai, semuanya dalam EPSG:9490.
+Bagian II menanyakan berapa lama perjalanannya. Bab 5 dimulai dengan jawaban paling sederhana, garis lurus, dan
+menunjukkan mengapa jawaban itu menyesatkan di Sumba.

@@ -1,0 +1,188 @@
+---
+title: "Bab 14: Di mana satu puskesmas tambahan paling membantu"
+glance:
+  build: "tiga peningkatan yang dipilih satu putaran demi satu putaran di setiap musim, layer `round_` dari setiap putaran, `upgrades_rainy`, dan pemeriksaan yang membangun ulang putaran terakhir dari awal"
+  needs: "`pustu_upgrade.model3`, `pustu_limit`, `pustu_results` dari Bab 13 beserta raster output-nya (`over_remote_4.tif` dan lainnya); `friction_dry.tif` dan `friction_wet.tif` (Bab 9), `over_puskesmas.tif`, `over_puskesmas_wet.tif`, `puskesmas_remote`, dan `puskesmas_other` (Bab 10)"
+  time: "sekitar 1,5 jam, sekitar 40 menit di antaranya untuk QGIS menjalankan model"
+  level: "menengah; Bab 1 sampai 13 sudah selesai"
+translated-from: 087ea149d335
+---
+
+# Bab 14: Di mana satu puskesmas tambahan paling membantu
+
+Bab 13 menjawab satu pertanyaan untuk setiap pustu: jika hanya pustu itu yang ditingkatkan menjadi puskesmas, berapa
+banyak penduduk yang masih berada di luar batas? Meningkatkan lebih dari satu pustu adalah pertanyaan lain. Dua pustu
+yang berdekatan dapat membuat penduduk yang sama menjadi terjangkau, dan pustu kedua lalu menambah lebih sedikit
+daripada yang disebutkan hitungannya sendiri.
+
+Bab ini memilih satu peningkatan setiap kali. Putaran 1 memilih pustu terbaik. Hasilnya menjadi pulau sebagaimana
+keadaannya dengan peningkatan itu, dan putaran 2 menjalankan model lagi pada pulau tersebut. Memilih langkah terbaik
+setiap kali disebut pilihan **greedy** (rakus). Sebuah model tidak dapat mengambil output-nya sendiri sebagai input
+untuk proses berikutnya, jadi putaran-putaran ini dijalankan secara manual, yang sekaligus memberi waktu untuk
+memeriksa setiap pilihan.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- memilih peningkatan satu putaran demi satu putaran, dan menjelaskan mengapa hitungan peningkatan yang terpisah tidak
+  dapat dijumlahkan;
+- memberikan output satu proses kepada proses berikutnya sebagai input-nya;
+- mempertahankan hanya kandidat yang masih layak dijalankan, dengan **Extract by expression** dan **Drop field(s)**;
+- menjalankan model yang sama untuk musim hujan dengan hanya mengubah input-nya;
+- memeriksa putaran-putaran itu dengan membangun ulang putaran terakhir dari awal.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 13 dan buka `sumba/sumba.qgz`. Anda memerlukan
+`pustu_upgrade.model3` di **Processing Toolbox**; di `sumba.gpkg` layer `pustu_limit` dan `pustu_results` (Bab 13)
+serta `puskesmas_remote` dan `puskesmas_other` (Bab 10); dan di `sumba/data` file-file dari proses Bab 13
+(`over_remote_0.tif` sampai `over_remote_26.tif`, `over_other_0.tif` sampai `over_other_11.tif`), `friction_dry.tif`
+dan `friction_wet.tif` (Bab 9), serta `over_puskesmas.tif` dan `over_puskesmas_wet.tif` (Bab 10).
+
+## 1. Putaran 1 adalah Bab 13
+
+`pustu_results` adalah putaran 1 musim kemarau. Baris pertamanya, setelah diurutkan menurut `beyond`, adalah Pustu
+Kawatu: 807,5 jiwa di luar batas sebelumnya, 760,2 sesudahnya, 47,3 menjadi terjangkau (ledger L117).
+
+Field `layer`-nya berisi `result_remote_4`: proses untuk Pustu Kawatu menulis file-file yang berakhiran `_4`.
+Proses yang sama menyimpan output lainnya, **Seconds past the limit with the candidate**, sebagai `over_remote_4.tif`.
+Raster itu adalah `over_puskesmas` dengan Pustu Kawatu sebagai satu puskesmas tambahan. Tambahkan ke proyek: raster
+itu adalah input putaran 2.
+
+## 2. Siapa yang lanjut ke putaran berikutnya
+
+Putaran 2 tidak memerlukan semua 38 pustu lainnya. Dari satu putaran ke putaran berikutnya, detik yang melewati batas
+hanya bisa berkurang, dan sel di luar batas hanya bisa makin sedikit. Pustu yang tidak membuat seorang pun menjadi
+terjangkau di putaran 1 tidak akan membuat siapa pun terjangkau di putaran berikutnya. Hanya 11 pustu lain yang
+membantu yang lanjut.
+
+**Extract by expression** pada `pustu_results`:
+
+```
+"beyond" < 807.5 AND "osm_id" <> 2264514255
+```
+
+Bagian pertama mempertahankan pustu yang membantu; bagian kedua mengeluarkan Pustu Kawatu sendiri, berdasarkan OSM
+id-nya, karena nama bisa berulang: dua pustu bernama `Pustu Pr.Kareha`, dan beberapa hanya bernama `Pustu`. Hasilnya
+11 pustu (ledger L117). Lalu **Vector table > Drop field(s)** `beyond`, `layer`, dan `path`: proses berikutnya
+menulis `beyond` lagi dan penggabungan berikutnya menulis `layer` dan `path` lagi, jadi yang lama dihapus lebih dulu.
+Simpan hasilnya sebagai `round_dry_2_pustu`.
+
+![Extract by expression pada pustu_results, mempertahankan pustu yang membantu di putaran 1, kecuali Pustu Kawatu.](images/14-next.png){fig-alt="Dialog Extract by expression. Input layer pustu_results; Expression: beyond kurang dari 807.5 AND osm_id tidak sama dengan 2264514255."}
+
+## 3. Putaran 2 dan 3
+
+Pisahkan `round_dry_2_pustu` menurut kelas seperti di Bab 13, bagian 1: puskesmas terdekat dari ke-11 pustu itu
+semuanya puskesmas terpencil, jadi semuanya mendapat batas 7200 detik (ledger L117). Lalu **Run Model…**, dengan
+**Iterate over this layer** aktif, seperti di Bab 13, dan satu input diubah:
+
+- **Candidate** pustu terpencil dari `round_dry_2_pustu`; **Friction** `friction_dry`; **Limit** 7200;
+  **Population** `sumba_population_2025`;
+- **Seconds past the limit now**: `over_remote_4`, pulau dengan Pustu Kawatu;
+- output disimpan sebagai `sumba/data/over_dry_2_remote.tif` dan `sumba/data/result_dry_2_remote.gpkg`.
+
+![Dialog model untuk putaran 2: kandidatnya adalah pustu terpencil yang masih ikut, dan Seconds past the limit now adalah over_remote_4, output putaran 1.](images/14-round2.png){fig-alt="Dialog model pustu_upgrade. Candidate adalah round_dry_2_remote dengan tombol iterasi ditekan; Friction friction_dry; Limit for the candidate, seconds 7200; Seconds past the limit now over_remote_4; Population sumba_population_2025."}
+
+Gabungkan 11 hasilnya dan hapus `fid`, seperti di Bab 13, bagian 5, lalu simpan sebagai `round_dry_2`. Urutkan menurut
+`beyond`, pilih yang pertama, temukan raster output-nya melalui field `layer`, dan pilih pustu untuk putaran
+berikutnya seperti di bagian 2. Putaran 3 sama lagi. Ketiga putaran itu (ledger L117):
+
+| Putaran | Terpilih | Kecamatan | Penduduk di luar batas, sebelum dan sesudah | Menjadi terjangkau |
+|---|---|---|---|---|
+| 1 | Pustu Kawatu | Matawai La Pawu | 807,5 menjadi 760,2 | 47,3 |
+| 2 | `Puskesmas Pembantu` (OSM way 534610234) | Kota Waingapu | 760,2 menjadi 713,2 | 47,0 |
+| 3 | `Pustu` (OSM node 2172833159) | Kambera | 713,2 menjadi 697,6 | 15,6 |
+
+Tiga peningkatan membuat 109,9 dari 807,5 jiwa menjadi terjangkau, 13,6%. Setelah putaran 3, tujuh pustu masih akan
+membantu (ledger L117).
+
+Urutannya bergeser antarputaran. Di putaran 1, Pustu Maradamundi (782,0) berada di depan `Pustu` di Kambera (783,7).
+Di putaran 3, `Pustu` di Kambera yang menang, 697,6 berbanding 699,0 milik Maradamundi (ledger L117). Setiap putaran
+hanya menghitung penduduk yang masih di luar batas setelah putaran-putaran sebelumnya, jadi urutan di putaran 1 tidak
+dapat dijadikan pegangan untuk putaran 3.
+
+## 4. Mengapa tidak tiga yang terbaik dari putaran 1 sekaligus
+
+Tiga yang terbaik di putaran 1 adalah Pustu Kawatu, `Puskesmas Pembantu` di Kota Waingapu, dan Pustu Maradamundi.
+Hitungan mereka dari putaran 1 berjumlah 119,8 jiwa yang menjadi terjangkau. Bila ditingkatkan bersama-sama, ketiganya
+membuat 108,5 jiwa terjangkau (ledger L119). Menjumlahkan hitungannya berarti menghitung 11,3 jiwa dua kali. Tiga
+putaran membuat 109,9 jiwa terjangkau, sedikit lebih banyak daripada tiga yang terbaik sekaligus, karena putaran 3
+memilih berdasarkan apa yang tersisa setelah putaran 1 dan 2.
+
+## 5. Musim hujan
+
+Model tidak perlu diubah untuk musim hujan, hanya input-nya: **Friction** `friction_wet` dan **Seconds past the
+limit now** `over_puskesmas_wet`. Periksa keduanya lebih dulu, seperti di Bab 13, bagian 4: dengan puskesmas Nggoa
+sebagai kandidat, `beyond` bernilai 4.871,8, hitungan musim hujan dari Bab 10 (ledger L118).
+
+Di sinilah langkah **Fill NoData cells** dari Bab 13 berperan. Sungai yang tertutup memotong pulau menjadi
+bagian-bagian, dan sebuah pustu hanya menjangkau bagiannya sendiri. Tanpa langkah itu, satu pustu akan menyisakan 0
+jiwa di luar batas, bukan 4.871,8 (ledger L113).
+
+Putaran 1 menjalankan semua 39 pustu pada `friction_wet`: 27 dengan batas 7200, 12 dengan batas 3600. Dari 39 pustu
+itu, 15 membuat sebagian penduduk menjadi terjangkau, dan tidak satu pun dari ke-15 itu termasuk 12 pustu tadi
+(ledger L118). Putaran-putarannya:
+
+| Putaran | Terpilih | Kecamatan | Penduduk di luar batas, sebelum dan sesudah | Menjadi terjangkau |
+|---|---|---|---|---|
+| 1 | Pustu Pulupanjang | Nggaha Ori Angu | 4.871,8 menjadi 4.777,9 | 93,9 |
+| 2 | `Pustu` (OSM node 2172833159) | Kambera | 4.777,9 menjadi 4.702,4 | 75,5 |
+| 3 | Pustu Hobajangi | Wanokaka, Sumba Barat | 4.702,4 menjadi 4.642,9 | 59,5 |
+
+![Putaran 1 musim hujan, diurutkan menurut beyond.](images/14-rainy.png){fig-alt="Tabel atribut round_rainy_1 yang diurutkan menurut beyond: Pustu Pulupanjang pertama dengan 4777.9, lalu Pustu dengan 4796.3, Pustu Maradamundi 4804.2, dan Pustu Hobajangi 4812.3, sampai Pustu Waiha dengan 4871.8, dengan kolom osm_id, name, pk_nama, pk_karakteristik_wilayah, beyond, dan layer."}
+
+Tiga peningkatan membuat 228,9 dari 4.871,8 jiwa menjadi terjangkau pada musim hujan, 4,7% (ledger L118). Pilihan
+terbaiknya tidak sama dengan pada musim kemarau: Pustu Pulupanjang, yang pertama pada musim hujan, berada di urutan
+kedua belas pada musim kemarau, dengan 2,6 jiwa menjadi terjangkau (Bab 13). Pustu Hobajangi, di Sumba Barat, tidak
+membuat seorang pun menjadi terjangkau pada musim kemarau. Hanya `Pustu` di Kambera yang terpilih di kedua musim.
+
+Tiga yang terbaik dari putaran 1 yang diambil bersama-sama hasilnya lebih buruk di sini daripada pada musim kemarau:
+169,4 jiwa terjangkau, berbanding 228,9 untuk tiga putaran (ledger L119). Yang ketiga, Pustu Maradamundi, tidak
+menambah apa-apa, sampai satu desimal, begitu `Pustu` di Kambera ditingkatkan: ketiganya bersama-sama menyisakan
+4.702,4 jiwa di luar batas, sama dengan putaran 1 dan 2 saja. Pada musim hujan, penduduk yang akan dibuat terjangkau
+oleh Pustu Maradamundi adalah penduduk yang sudah dibuat terjangkau oleh `Pustu` di Kambera. Keduanya memiliki
+puskesmas terdekat yang sama, Kambata Mapambuhang (ledger L117).
+
+![Musim hujan setelah tiga peningkatan: hijau untuk sel yang menjadi terjangkau dari puskesmas, merah untuk sel yang masih di luar batas. Peta ini menampilkan sel, baik berpenduduk maupun tidak.](images/14-after.png){fig-alt="Sumba dengan garis batas kabupaten. Banyak bercak merah di seluruh Sumba Timur dan di sepanjang batas Sumba Tengah dan Sumba Barat masih di luar batas; jalur hijau tipis di dekat dua segitiga di timur, berlabel Round 1: Pustu Pulupanjang dan Round 2: Pustu, serta satu jalur kecil di dekat Round 3: Pustu Hobajangi di barat, adalah sel yang menjadi terjangkau."}
+
+## 6. Pemeriksaan: putaran terakhir dari awal
+
+Setiap putaran dimulai dari output putaran sebelumnya. Jika satu langkah keliru di satu putaran, setiap putaran
+sesudahnya akan membawa kesalahan itu. Jadi bangun ulang putaran terakhir, dari awal, dengan cara Bab 10 membangun
+`over_puskesmas`:
+
+1. **Extract by expression** pada `pustu_limit` dengan tiga OSM id yang terpilih, `"osm_id" IN (2264514255, 534610234,
+   2172833159)` untuk musim kemarau.
+2. **Merge vector layers**: `puskesmas_remote` dan pustu terpilih yang puskesmas terdekatnya puskesmas terpencil;
+   lalu `puskesmas_other` dan pustu lainnya (tidak ada, di kedua musim).
+3. **r.cost** dari masing-masing, pada `friction_dry`, dan **Raster calculator** dari Bab 10, bagian 2:
+   `min("time_other@1" - 3600, "time_remote@1" - 7200)`.
+4. **r.grow**, **Warp**, dan penduduk di luar batas, seperti di Bab 10, bagian 3 sampai 5.
+
+Hasilnya sama dengan output putaran 3 di setiap selnya, 2.469.165 sel, dan penduduk di luar batas 697,6213 dengan
+kedua cara (ledger L119). Musim hujan, dengan tiga id-nya dan `friction_wet`, juga sama: sama di setiap sel,
+4.642,9192 dengan kedua cara. Putaran-putarannya cocok bila dijumlahkan: 47,3 + 47,0 + 15,6 = 109,9 = 807,5 - 697,6
+pada musim kemarau, dan 93,9 + 75,5 + 59,5 = 228,9 = 4.871,8 - 4.642,9 pada musim hujan.
+
+## Checkpoint
+
+Anda siap untuk Bab 15 bila semua hal ini benar:
+
+1. `round_dry_2_pustu` berisi 11 pustu, dan putaran 2 memilih `Puskesmas Pembantu` di Kota Waingapu, dengan 713,2.
+2. Setelah tiga putaran musim kemarau, 697,6 jiwa berada di luar batas puskesmas; setelah tiga putaran musim hujan,
+   4.642,9.
+3. Putaran terakhir yang dibangun dari awal sama dengan output putaran itu di setiap sel.
+4. Anda dapat menjelaskan mengapa tiga yang terbaik dari putaran 1, bila ditingkatkan bersama-sama, membuat lebih
+   sedikit penduduk terjangkau daripada jumlah hitungan masing-masing.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| Putaran 2 memberi hitungan yang sama dengan putaran 1 | **Seconds past the limit now** masih `over_puskesmas` | Berikan raster output pustu yang terpilih di putaran 1 |
+| Pustu yang sudah terpilih dijalankan lagi, dan tidak membuat seorang pun terjangkau | Pustu itu tidak dikeluarkan dari putaran berikutnya | `AND "osm_id" <> ...` dengan OSM id-nya, bukan namanya |
+| Sebuah pustu musim hujan menyisakan 0 jiwa di luar batas | **Fill NoData cells** tidak ada di model | Bab 13, bagian 3, langkah 2 |
+| Pemeriksaan musim hujan dengan Nggoa memberi 807,5 | **Seconds past the limit now** masih `over_puskesmas` musim kemarau | `over_puskesmas_wet` |
+
+## Selanjutnya
+
+Bagian IV menambah fasilitas. Bagian V menghilangkan satu: Bab 15 menanyakan apa yang terjadi bila sebuah bangunan
+atau jalan menuju ke sana hilang, seperti setelah gempa bumi, siapa yang harus pergi ke tempat lain, berapa jauh lebih
+lama perjalanan mereka, dan berapa banyak lagi penduduk yang kemudian dilayani oleh setiap fasilitas yang tersisa.

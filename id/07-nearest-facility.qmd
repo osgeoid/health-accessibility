@@ -1,0 +1,260 @@
+---
+title: "Bab 7: Setiap desa ke fasilitas terdekatnya"
+glance:
+  build: "layer `network`, `desa_net`, `puskesmas_net`, `hospitals_net`, dan `desa_access` di `sumba.gpkg`: waktu tempuh lewat jalan dari setiap desa ke puskesmas dan rumah sakit terdekatnya, dan wilayah layanan lewat jalan"
+  needs: "proyek `sumba.qgz` dari Bab 6"
+  time: "sekitar 60 menit"
+  level: "menengah; Bab 1 sampai 6 sudah selesai"
+translated-from: e63cb135ddfa
+---
+
+# Bab 7: Setiap desa ke fasilitas terdekatnya
+
+Bab 6 mengukur waktu dari satu puskesmas, Kananggar, ke setiap desa. Untuk menemukan puskesmas terdekat setiap desa
+dengan cara itu, Anda harus menjalankannya 60 kali dan mengambil waktu terkecil untuk setiap desa. Tool GRASS
+**v.net.distance** mengerjakannya dalam satu kali proses: dari setiap titik pada satu layer, jalur tercepat ke titik
+terdekat pada layer lain. Bab ini menjalankannya untuk puskesmas dan untuk rumah sakit, menggambar wilayah layanan
+lewat jalan dengan **v.net.alloc**, dan memeriksa waktu GRASS untuk Kananggar dengan waktu dari Bab 6.
+
+GRASS tidak membaca jaringan dengan cara yang sama seperti tool bawaan QGIS, dan jika dijalankan langsung dari
+dialognya, GRASS memberi waktu yang terlalu panjang, untuk sebagian desa sampai satu jam. Bagian 1 dan 2 menunjukkan
+sebabnya dan menyiapkan jaringan agar hal itu tidak terjadi.
+
+**Tujuan pembelajaran.** Setelah menyelesaikan bab ini, Anda akan dapat:
+
+- menjelaskan cara tool jaringan GRASS memakai kolom biaya, dan mengapa titik yang di-snap ke jalan dapat
+  menggandakan waktunya;
+- memasukkan titik ke dalam jaringan jalan dengan **v.net**, dan memindahkannya tepat ke simpul jaringan dengan
+  **Snap geometries to layer**;
+- menemukan fasilitas terdekat lewat jalan untuk setiap desa dengan **v.net.distance**, dan menggabungkan hasilnya
+  kembali ke desa;
+- menggambar wilayah layanan lewat jalan dengan **v.net.alloc**;
+- memeriksa waktu GRASS dengan tool bawaan dari Bab 6, dan melihat kegunaan setiap langkah persiapan.
+
+**Sebelum menjalankan** bab ini, selesaikan Bab 6 dan buka `sumba/sumba.qgz`. Anda memerlukan `roads` dengan field
+`speed`-nya, `puskesmas`, `hospitals`, `desa_points`, dan `routes_kananggar`.
+
+## 1. Cara GRASS membaca jaringan
+
+Tool jaringan GRASS mengambil biaya setiap garis dari kolom yang Anda sebutkan. Manual **v.net.alloc** menyatakan
+bahwa nilai-nilai ini adalah biaya seluruh segmen, bukan biaya per satuan panjang (ledger L64). Jadi kolom itu harus
+berisi waktu untuk melalui seluruh garis: panjangnya dibagi kecepatannya. `roads` sudah memiliki `speed`; bagian 2
+menambahkan waktunya.
+
+Sebelum mencari rute, tool QGIS menghubungkan setiap titik ke jaringan: GRASS **v.net**, operasi `connect`, dengan
+**Snap points to network**. Tool ini memindahkan setiap titik ke tempat terdekat pada garis terdekat, dalam jarak
+**Threshold**, dan memotong garis itu menjadi dua di sana (ledger L64). Ada dua akibatnya:
+
+- **Titik di luar threshold dilewatkan.** Threshold bawaan dialognya adalah 50 satuan peta, di sini 50 m. Separuh
+  titik desa berjarak lebih dari 192 m dari jalan (ledger L59).
+- **Kedua potongan garis yang terpotong tetap memakai nomor garis itu**, yaitu kategorinya. Manual **v.net**
+  memperingatkan hal ini (ledger L64). GRASS mencari biaya berdasarkan kategori, sehingga setiap potongan berbiaya
+  sama dengan seluruh garis. Jalur yang dimulai pada garis yang terpotong membayar seluruh garis, lalu membayar lagi
+  untuk potongan yang dilaluinya.
+
+Bagian 6 mengukur akibat masing-masing hal ini pada waktu tempuh. Solusinya adalah memotong garis sendiri, sebelum
+GRASS melakukannya, dan memberi setiap potongan waktunya sendiri.
+
+## 2. Masukkan titik ke dalam jalan
+
+Semua titik yang akan menjadi awal atau akhir sebuah jalur dimasukkan ke dalam jaringan sekaligus.
+
+1. **Processing Toolbox > Vector general > Merge vector layers**: **Input layers** `desa_points`, `puskesmas`, dan
+   `hospitals`, **Destination CRS** EPSG:9490. Output `Merged` berisi 541 titik: 470 desa, 60 puskesmas, dan 11
+   rumah sakit.
+2. **Processing Toolbox > GRASS > Vector (v.\*) > v.net**:
+
+| Parameter | Nilai |
+|---|---|
+| Input vector line layer (arcs) | `roads` |
+| Input vector point layer (nodes) | `Merged` |
+| Operation to be performed | connect |
+| Threshold for connecting centers to the network (in map unit) | 5000 |
+| Arc type | line |
+| Advanced Parameters > Snap points to network | dicentang |
+
+![Dialog v.net dengan Advanced Parameters terbuka: connect, threshold 5000, dan Snap points to network tercentang.](images/07-vnet.png){fig-alt="Dialog v.net dengan roads sebagai layer garis, Merged sebagai layer titik, operasi connect, threshold 5000, dan arc type line; di parameter lanjutan, Snap points to network tercentang."}
+
+Jalankan. Threshold-nya sengaja dibuat besar: setiap titik harus mencapai jalan, dan titik desa terjauh berjarak
+4.158 m dari jalan (ledger L59). `Network` berisi 24.880 garis, 467 lebih banyak daripada `roads`, dengan panjang
+yang sama, 9.656,0 km (ledger L65): jalan-jalan itu, dipotong di tempat sebuah titik bertemu dengannya. Simpan ke
+dalam `sumba.gpkg` sebagai `network`. Di GeoPackage, setiap potongan menjadi fitur tersendiri, dan ketika GRASS
+membaca `network`, GRASS memberi setiap potongan kategorinya sendiri.
+
+3. Buka Field Calculator pada `network` dan buat field desimal baru `seconds`:
+
+```
+$length / 1000 / "speed" * 3600
+```
+
+Ini adalah panjang / kecepatan dari Bab 6, dalam detik, bukan menit, diukur pada elipsoid seperti tool bawaan.
+Dalam detik, karena GRASS menyimpan biaya setiap garis sampai tiga desimal dan membuang sisanya: dalam menit, itu
+menghilangkan sampai 0,06 detik per garis, dan sampai 26 detik pada jalur yang panjang; dalam detik, yang hilang
+kurang dari setengah detik (ledger L67).
+
+4. Titik-titiknya masih berada di tempat semula, di luar jalan. Jika GRASS men-snap-nya lagi, GRASS memotong garis
+   lagi, dan potongan-potongannya kembali berbagi kategori. Jadi pindahkan setiap titik tepat ke ujung sebuah garis,
+   tempat tidak ada lagi yang perlu dipotong. **Processing Toolbox > Vector geometry > Snap geometries to layer**, tiga
+   kali:
+
+| Parameter | Nilai |
+|---|---|
+| Input layer | `desa_points` (lalu `puskesmas`, lalu `hospitals`) |
+| Reference layer | `network` |
+| Tolerance | 5000 |
+| Behavior | Prefer aligning nodes, don't insert new vertices |
+
+Simpan outputnya ke dalam `sumba.gpkg` sebagai `desa_net`, `puskesmas_net`, dan `hospitals_net`. Kini setiap titik
+dari 541 titik itu berada tepat di ujung sebuah garis `network` (ledger L66). Titik desa berpindah dengan median
+192,5 m dan paling jauh 4.158,3 m, titik puskesmas sampai 2.801,9 m, dan titik rumah sakit sampai 71,1 m. Seperti di
+Bab 6, berjalan dari titik ke jalan tidak dihitung; Bab 8 dan 9 menghitung waktunya.
+
+## 3. Setiap desa ke puskesmas terdekatnya
+
+**Processing Toolbox > GRASS > Vector (v.\*) > v.net.distance**:
+
+| Parameter | Nilai |
+|---|---|
+| Input vector line layer (network) | `network` |
+| Input vector from points layer (from) | `desa_net` |
+| Input vector to layer (to) | `puskesmas_net` |
+| Threshold for connecting nodes to the network (in map unit) | 1 |
+| Advanced Parameters > Arc forward/both direction(s) cost column (number) | `seconds` |
+| Advanced Parameters > Write each output path as one line, not as original input segments | dicentang |
+
+![Dialog v.net.distance, digulir ke bawah sampai Advanced Parameters: seconds sebagai kolom biaya, dan setiap jalur ditulis sebagai satu garis.](images/07-distance.png){fig-alt="Bagian bawah dialog v.net.distance: di parameter lanjutan, kolom biaya arc forward berisi seconds, kolom biaya backward dan node kosong, dan Write each output path as one line tercentang."}
+
+Titik-titiknya kini berada di jaringan, sehingga threshold 1 m sudah cukup. Tanpa kolom biaya backward, setiap garis
+berbiaya sama di kedua arah, seperti di Bab 6. Jalankan.
+
+`Network_Distance` memuat satu jalur untuk setiap desa yang dapat dirutekannya, dengan tiga field: `cat`, nomor desa;
+`tcat`, nomor puskesmas terdekatnya; dan `dist`, waktu dalam detik, karena kolom biayanya dalam detik. Layer ini juga
+memuat satu titik, dengan `cat` kosong, untuk setiap desa itu: seluruhnya 932 fitur, 466 garis dan 466 titik
+(ledger L68). Join di bawah memakai `cat`, sehingga titik-titik itu terlewati. Sebelas desa memiliki `dist` 0 dan
+garis kosong: titik desa dan titik puskesmasnya di-snap ke simpul yang sama, seperti Waimangura dan Puskesmas
+Waimangura. GRASS memberi nomor titik 1, 2, 3 menurut urutan di layernya, yaitu `fid` dari layer yang baru disimpan ke
+dalam GeoPackage (ledger L68). Ada 466 desa yang punya jalur. Empat yang tidak punya adalah Winumuru, Praisalura, Mau
+Hau, dan Maidang, empat desa yang sama yang tidak dapat dijangkau dari Kananggar di Bab 6: jalan mereka terputus dari
+jaringan lainnya.
+
+Bawa hasilnya kembali ke desa dengan **Vector general > Join attributes by field value**, dua kali:
+
+| Parameter | Join pertama | Join kedua |
+|---|---|---|
+| Input layer | `desa_net` | output join pertama |
+| Table field | `fid` | `pk_tcat` |
+| Input layer 2 | `Network_Distance` | `puskesmas_net` |
+| Table field 2 | `cat` | `fid` |
+| Layer 2 fields to copy | `tcat`, `dist` | `nama` |
+| Join type | Take attributes of the first matching feature only (one-to-one) | sama |
+| Joined field prefix | `pk_` | `pk_` |
+
+Setiap desa kini memiliki `pk_tcat`, `pk_dist`, dan `pk_nama`, nama puskesmas terdekatnya lewat jalan. Tambahkan field
+desimal `pk_min` dengan `"pk_dist" / 60`, dalam menit.
+
+![Waktu tempuh lewat jalan dari setiap desa ke puskesmas terdekatnya (segitiga), dalam menit.](images/07-nearest-puskesmas.png){fig-alt="Peta Sumba dengan jalan berwarna abu-abu, segitiga hitam untuk puskesmas, dan satu titik untuk setiap desa yang diwarnai menurut menit ke puskesmas terdekatnya: sebagian besar titik pucat, di bawah 15 menit; beberapa titik yang lebih gelap, di atas 30 menit, terletak jauh dari segitiga, dan dua titik berwarna merah tua, di atas 60 menit."}
+
+Median desa berjarak 10,0 menit dari puskesmas terdekatnya lewat jalan. Sebanyak 25 desa, dengan 24.696 jiwa (3,0%),
+berjarak lebih dari 30 menit, dan 2 desa, dengan 2.545 jiwa, lebih dari 60 menit. Perjalanan terlama adalah 74,0
+menit, dari Marada Mundi ke Puskesmas Waingapu (ledger L68). Ini adalah waktu berkendara dari titik tempat desa
+bertemu jalan.
+
+## 4. Dan ke rumah sakit terdekatnya
+
+Jalankan **v.net.distance** lagi dengan `hospitals_net` sebagai layer tujuan (to), dan gabungkan hasilnya dengan cara
+yang sama, dengan prefiks `rs_` dan `hospitals_net` pada join kedua. Tambahkan `rs_min` dengan `"rs_dist" / 60`. Simpan
+hasilnya ke dalam `sumba.gpkg` sebagai `desa_access`.
+
+![Waktu tempuh lewat jalan dari setiap desa ke rumah sakit terdekatnya (persegi), dalam menit.](images/07-nearest-hospital.png){fig-alt="Peta Sumba dengan jalan berwarna abu-abu, persegi hitam untuk sebelas rumah sakit, dan satu titik untuk setiap desa yang diwarnai menurut menit ke rumah sakit terdekatnya: titik pucat di sekitar persegi, titik yang lebih gelap di antaranya, dan titik tergelap, di atas 90 menit, sebagian besar di tenggara, jauh dari persegi mana pun."}
+
+Median desa berjarak 30,4 menit dari rumah sakit. Sebanyak 74 desa, dengan 78.433 jiwa (9,5%), berjarak lebih dari
+60 menit, 14 desa (16.602 jiwa) lebih dari 90 menit, dan satu desa, Hambawutang, 129,1 menit dari RS Kristen
+Lindimara (ledger L69).
+
+Yang terdekat lewat jalan tidak selalu yang terdekat menurut garis lurus. Dibandingkan dengan puskesmas terdekat yang
+ditemukan **Distance to nearest hub** di Bab 5, `pk_nama` berbeda untuk 128 desa, dengan 214.488 jiwa. Untuk rumah
+sakit, keduanya berbeda untuk 85 desa, dengan 142.687 jiwa (ledger L70). Kananggar adalah puskesmas terdekat menurut
+garis lurus bagi sembilan desa, dan lewat jalan bagi dua belas desa. Setiap puskesmas adalah yang terdekat lewat jalan
+bagi sedikitnya satu desa, kecuali Kanatang (ledger L70).
+
+## 5. Wilayah layanan lewat jalan
+
+Bab 5 menggambar wilayah layanan Voronoi: setiap tempat masuk ke puskesmas yang terdekat menurut garis lurus.
+**v.net.alloc** melakukan hal yang sama di sepanjang jalan: setiap garis masuk ke puskesmas yang paling cepat
+dijangkau darinya.
+
+**Processing Toolbox > GRASS > Vector (v.\*) > v.net.alloc**: **Input vector line layer (arcs)** `network`,
+**Centers point layer (nodes)** `puskesmas_net`, **Threshold** 1, **Use costs from centers or costs to centers**
+from, dan di parameter lanjutan, **Arc forward/both direction(s) cost column** `seconds`. Jalankan. Output
+`Network Alloction` (tool itu memang mengejanya begitu) memiliki satu field, `cat`: nomor puskesmas yang memiliki
+setiap garis. Beri gaya **Categorized** pada `cat`, dengan warna acak:
+
+![Jalan menurut puskesmas yang paling cepat dijangkau: satu warna untuk setiap wilayah layanan dari 60 wilayah layanan.](images/07-alloc.png){fig-alt="Peta Sumba yang hanya digambar dengan jalan, masing-masing diwarnai menurut wilayah layanannya, dengan titik hitam untuk puskesmas; petak-petak warna dengan ukuran yang sangat berbeda mengelilingi setiap titik."}
+
+Ke-60 wilayah layanan itu mencakup 9.605,7 km jalan (ledger L71): jaringan yang tersambung, 9.605,7 km yang sama
+dengan yang dijangkau area layanan Kananggar di Bab 6 tanpa batas waktu. Potongan-potongan yang terputus tidak masuk ke
+puskesmas mana pun. Wilayah layanan lewat jalan bukan sel Voronoi: sebuah jalan dapat melewati satu puskesmas menuju
+puskesmas lain, dan jalan yang cepat menarik wilayah layanannya jauh di sepanjang jalan itu.
+
+## 6. Pemeriksaan: Kananggar dibandingkan dengan Bab 6
+
+`routes_kananggar` memuat waktu dari Kananggar ke setiap desa hasil Bab 6, dengan tool bawaan. Sekarang dapatkan
+waktu yang sama dari GRASS.
+
+1. **Vector selection > Extract by attribute**: **Input layer** `puskesmas_net`, **Selection attribute** `nama`,
+   **Operator** `=`, **Value** `KANANGGAR`.
+2. **v.net.distance** seperti di bagian 3, dengan `desa_net` sebagai layer asal (from) dan Kananggar hasil ekstraksi
+   sebagai layer tujuan (to). Setiap desa kini memiliki waktunya ke Kananggar, terdekat atau bukan.
+3. **Join attributes by field value**: **Input layer** `routes_kananggar`, **Table field** `fid`, **Input layer 2**
+   `Network_Distance` yang baru, **Table field 2** `cat`, **Layer 2 fields to copy** `dist`, one-to-one, tanpa prefiks. `routes_kananggar` mencantumkan desa dalam urutan yang sama dengan `desa_points`, sehingga `fid`-nya juga
+   merupakan `cat` GRASS (ledger L72).
+4. Di Field Calculator, tambahkan field desimal `diff` dengan `"dist" - "cost" * 3600`: detik GRASS dikurangi jam
+   tool bawaan yang diubah menjadi detik. Urutkan tabel menurut `diff`:
+
+![Tabel hasil join yang diurutkan menurut diff: GRASS dikurangi tool bawaan, dalam detik.](images/07-check.png){fig-alt="Tabel atribut layer hasil join dengan kolom desa, kecamatan, cost, dist, dan diff, diurutkan menurut diff; setiap nilai diff adalah pecahan detik di bawah nol."}
+
+Untuk ke-466 desa yang punya waktu, GRASS dan tool bawaan sesuai dengan selisih kurang dari setengah detik; GRASS tidak
+pernah lebih panjang, dan paling banyak 0,42 detik lebih pendek (ledger L72). Itulah pemotongan tiga desimal dari
+bagian 2: setiap garis dapat kehilangan sampai seperseribu detik, dan jalur ke Kananggar membentang di sepanjang
+median 619 garis `network` (ledger L67). Keempat desa tanpa waktu sama di kedua hasil.
+
+Kegunaan setiap langkah di bagian 2, diukur pada 466 desa yang sama (ledger L72):
+
+| Yang dilewatkan | Desa yang punya waktu | GRASS dikurangi Bab 6 |
+|---|---|---|
+| tidak ada | 466 | -0,42 sampai 0,00 detik |
+| seconds: biaya dalam menit | 466 | -25,9 sampai -0,2 detik |
+| **Snap geometries to layer**: `desa_points` dan threshold 5000 | 466 | median +16 detik, sampai +14,0 menit |
+| **v.net** dan snap: `roads`, `desa_points`, threshold 5000 | 466 | median +7,9 menit, sampai +66,0 menit |
+| seperti di atas, threshold dibiarkan 50 | 81 | median +1,7 menit, sampai +18,4 menit |
+
+Jika dijalankan langsung dari dialog, tool ini merutekan 81 desa, dan setiap waktunya terlalu panjang, sebanyak 18
+detik sampai 18 menit. Setiap langkah di bagian 2 menghilangkan satu penyebab.
+
+## Checkpoint
+
+Anda siap untuk Bab 8 jika semua hal ini benar:
+
+1. `sumba.gpkg` memuat `network` (24.880 garis dengan `seconds`), `desa_net`, `puskesmas_net`, dan `hospitals_net`.
+2. `desa_access` memiliki `pk_min` dan `rs_min` untuk 466 desa, dan NULL untuk Winumuru, Praisalura, Mau Hau, dan
+   Maidang.
+3. Median desa berjarak 10,0 menit dari puskesmas terdekatnya dan 30,4 menit dari rumah sakit terdekatnya.
+4. `Network Alloction` Anda memiliki 60 nilai `cat`.
+5. GRASS dan Bab 6 sesuai untuk Kananggar dengan selisih kurang dari satu detik untuk setiap desa.
+
+## Pemecahan masalah
+
+| Gejala | Penyebab | Solusi |
+|---|---|---|
+| v.net.distance hanya merutekan sebagian desa | threshold lebih kecil daripada jarak titik ke jaringan | snap titik ke `network` (bagian 2), atau naikkan threshold |
+| Waktunya lebih panjang beberapa menit, terutama untuk desa yang jauh dari jalan | GRASS memotong jalan di titik-titik itu, dan setiap potongan berbiaya seluruh garis | bangun `network` dengan v.net dan beri `seconds` sendiri (bagian 2) |
+| Waktunya beberapa detik terlalu pendek | biayanya dalam menit, dan GRASS menyimpan tiga desimal | pakai `seconds` |
+| `dist` bernilai ribuan | nilainya dalam detik | bagi dengan 60 |
+| Nama hasil join tidak cocok dengan desanya | join memakai field selain `fid`, atau layer tidak baru disimpan ke dalam GeoPackage | join `fid` ke `cat` pada layer yang Anda berikan ke GRASS |
+| Separuh `Network_Distance` memiliki `cat` kosong | itu adalah titik-titik desa, yang ditulis di samping jalur | biarkan saja: join pada `cat` melewatkannya |
+
+## Selanjutnya
+
+Setiap waktu sejauh ini dimulai di tempat desa bertemu jalan; berjalan ke sana tidak dihitung, padahal sebagian titik
+desa berjarak 4 km dari jalan. Bab 8 menghitung waktu berjalan itu: bab itu mengubah kemiringan lereng dan tutupan
+lahan menjadi waktu berjalan kaki dan membandingkan dua tool GRASS untuk keperluan itu.

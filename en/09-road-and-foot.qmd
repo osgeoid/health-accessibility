@@ -1,0 +1,303 @@
+---
+title: "Chapter 9: Road and foot together, and the rainy season"
+glance:
+  build: "`friction_dry.tif` and `friction_wet.tif` in `sumba/data`, with roads written into the walking friction, and from them `time_puskesmas.tif`, `time_hospital.tif`, `time_puskesmas_wet.tif` and `time_hospital_wet.tif`: the time from every cell of the island to the nearest facility, in the dry and the rainy season"
+  needs: "the project `sumba.qgz` of Chapter 8, with `friction_walk.tif`; `roads` with its `speed` field (Chapter 6) and `river_crossings` (Chapter 4) in `sumba.gpkg`"
+  time: "about 90 minutes"
+  level: "intermediate; Chapters 1 to 8 done"
+---
+
+# Chapter 9: Road and foot together, and the rainy season
+
+Chapter 7 timed the trip by road, from where the desa meets the road; the walk there was free. Chapter 8 timed the
+walk alone, with no roads. A real trip is both: a walk to the road, then the road. This chapter writes the roads into
+the walking friction of Chapter 8, so that a cell on a road is crossed at the road's speed and every other cell at
+walking speed, and **r.cost** finds the best mix for every cell of the island.
+
+Then it does the same for a rainy season. That season is a scenario, not a measurement: slower minor roads, and rivers
+that can be crossed only on a bridge. Writing a river into a raster so that it really stops a walker turns out to need
+care, and section 7 shows why.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- turn road speeds into seconds per cell, and write them into a copy of a raster with **Rasterize (overwrite with
+  attribute)**, the fastest road winning where two share a cell;
+- find the time by road and foot from every cell to the nearest puskesmas and hospital, and check it against
+  Chapter 7;
+- state a rainy-season scenario, and build it: slower roads, rivers as a barrier, bridges as the way across;
+- write lines into a raster so that they block **r.cost**, and say why a thin diagonal line does not;
+- say what the rainy season adds, desa by desa.
+
+**Before running** this chapter, finish Chapter 8 and open `sumba/sumba.qgz`. You need `friction_walk.tif` in
+`sumba/data` (Chapter 8), and in `sumba.gpkg` the layers `roads` with its `speed` field (Chapter 6),
+`river_crossings` (Chapter 4), `puskesmas`, `hospitals`, `desa_points` and `desa_access` (Chapter 7).
+
+## 1. Seconds per cell on a road
+
+Chapter 8 gave every cell a friction: the seconds it takes to walk across it, 100 m. A road cell needs the same, at
+the road's speed: at `v` km/h, 100 m takes 360 / `v` seconds. Open the **Field Calculator** on `roads`, create a
+new field `road_s` (Decimal number) with:
+
+```
+360 / "speed"
+```
+
+| Road | Speed, km/h (Chapter 6) | Seconds per cell |
+|---|---|---|
+| `trunk` | 70 | 5.14 |
+| `primary` | 60 | 6.0 |
+| `secondary` | 50 | 7.2 |
+| `tertiary`, `unclassified` and the links | 40 | 9.0 |
+| `residential` | 24.14 | 14.91 |
+| `service` | 20 | 18.0 |
+| `track` | 9.66 | 37.27 |
+
+Walking takes 119 seconds or more for the same cell (Chapter 8). So once the trip reaches a road it stays on it, and
+the times below assume what Chapters 6 and 7 assumed: whoever reaches a road travels at its speed, by motorbike, car or
+bus, at once. The speeds are the ones of Chapter 6 (ledger L55).
+
+## 2. Write the roads into the friction
+
+**Raster > Conversion > Rasterize (overwrite with attribute)** writes the values of a field of a vector layer into
+the cells of a raster that already exists. It changes that raster in place, so first make a copy of the walking
+friction: **Raster > Conversion > Translate (convert format)**, **Input layer** `friction_walk`, saved as
+`sumba/data/friction_dry.tif`.
+
+Where two roads share a cell, at a junction or where two roads run close, the tool writes both, one after the other,
+and the last one stays. You want the fastest road to win, so the roads must be written slowest first. Two steps:
+
+1. **Processing Toolbox > Vector table > Drop field(s)**: **Input layer** `roads`, **Fields to drop** `fid`.
+2. **Processing Toolbox > Vector general > Order by expression**: **Input layer** the output of step 1, **Expression**
+   `"road_s"`, **Sort ascending** unticked, saved into `sumba.gpkg` as `roads_sorted`.
+
+Step 1 is not optional. A GeoPackage keeps its features in the order of its `fid`, and a layer that still carries the
+old `fid` field gets its old order back when QGIS hands it to the tool. With `fid` kept, the trunk road keeps 2,731 of
+its 3,430 cells; with `fid` dropped, it keeps 3,429 (ledger L81). The one it loses goes to a `primary_link` at 72 km/h,
+which is faster still.
+
+Now **Rasterize (overwrite with attribute)**: **Input vector layer** `roads_sorted`, **Input raster layer**
+`friction_dry`, **Field to use for burn in value** `road_s`.
+
+![Rasterize (overwrite with attribute): roads_sorted, written into friction_dry, with the field road_s.](images/09-rasterize.png){fig-alt="The Rasterize (overwrite with attribute) dialog with roads_sorted as the input vector layer, friction_dry as the input raster layer and road_s as the field."}
+
+Remove `friction_dry` from the **Layers** panel and add it again, so that QGIS reads the new values. 101,743 cells now
+hold a road, and 173 of them had no data before: water in the land cover that a road crosses is now a way across
+(ledger L81). Every road cell is joined to another by a side or a corner, as **r.cost** moves; all
+but 95 are in one piece.
+
+![friction_dry south-west of Waingapu: roads in blue, fast to slow, and walking from light to dark red.](images/09-friction.png){fig-alt="A map with roads drawn as dark and light blue lines of cells, dense in the town of Waingapu at the top right, over a background of pale and orange walking friction, dark red on the steepest valley sides."}
+
+## 3. The time by road and foot
+
+**Processing Toolbox > GRASS > Raster (r.\*) > r.cost**, as in Chapter 8: **Unit cost layer** `friction_dry`, **Start
+points** `puskesmas`, **Use the 'Knight's move'** and **Keep null values** ticked, **Cumulative cost** saved as
+`sumba/data/time_puskesmas.tif`. Run it again with **Start points** `hospitals`, saved as `time_hospital.tif`.
+
+![The time by road and foot to the nearest puskesmas (triangles), dry season.](images/09-time.png){fig-alt="A map of Sumba coloured by travel time: pale yellow bands of under 30 minutes follow the roads out from each red triangle, green and blue between the roads, and dark blue, over 2 hours, only in a few places far from any road."}
+
+The roads show in the map: the short times reach out along them, and the long ones sit where there is no road.
+**Sample raster values** at `desa_points`, as in Chapter 8, and divide by 60:
+
+| By road and foot, dry season | Median, minutes | Over 60 minutes | Over 120 minutes |
+|---|---|---|---|
+| to the nearest puskesmas | 15.5 | 41 desa, 43,013 people (5.2%) | 1 desa, 1,284 people (0.2%) |
+| to the nearest hospital | 37.7 | 106 desa, 114,685 people (13.9%) | 13 desa, 11,738 people (1.4%) |
+
+Walking alone, the median desa was 114.6 minutes from a puskesmas; with the roads it is 15.5 (ledger L82). By road
+alone, from where the desa meets the road, it was 10.0 (Chapter 7). The furthest is Praing Kareha, 186.0 minutes from
+a puskesmas: 30.7 minutes by road in Chapter 7, but its point is a long walk from the road.
+
+## 4. Check: desa on a road against Chapter 7
+
+Where a desa point and its puskesmas both sit on a road cell, there is no walk to add, and the raster should give
+about the time of Chapter 7. To find them, **Sample raster values** of `friction_dry` at `desa_access` and at
+`puskesmas`: a value under 40 seconds is a road cell. Then compare the time of `time_puskesmas` with `pk_min`.
+
+| Desa | Desa | Raster minus Chapter 7, minutes |
+|---|---|---|
+| desa and its puskesmas on road cells | 52 | median -0.44; from -8.02 to 0.00 |
+| desa on a road cell, its puskesmas not | 36 | median +0.95; up to +14.41 |
+| desa not on a road cell | 378 | median +5.20; up to +155.39 |
+
+For the 52, the raster is never longer than the network, and 40 of them agree within a minute (ledger L83). It can
+be shorter: Katiku Wai by 8.0 minutes. Taking the walking out, with only the road cells left, gives exactly the same
+52 numbers, so the difference is not a walk across country. It comes from the cells: a road that winds inside one
+cell is crossed in a straight line, and two roads in touching cells are joined even where they do not meet.
+
+The other two rows are the walk Chapter 7 left out. 26 of the 60 puskesmas points sit on a road cell; from the other
+34 the trip starts with a walk to the road, up to 14.4 minutes for Pambotandjara. And Praing Kareha is 155.4 minutes further than in
+Chapter 7: its walk to the road.
+
+For hospitals the same check gives a median of -0.87 for 59 desa, but one desa is 39.8 minutes shorter: Hadakamali,
+104.0 minutes to RS Kristen Lindimara by the network and 64.2 by the raster. On road cells only it is 105.1. So the
+raster found a short walk between two roads that do not meet in the network, and took it (ledger L83). Whether that
+walk is a footpath or a gap in the map, the network cannot tell you; the raster can only take it.
+
+## 5. The rainy season: the scenario
+
+This tutorial has no measured rainy-season speeds or river levels for Sumba, so it states a scenario. Change these, and every number in this section changes with
+them; Chapter 11 tries others.
+
+| In the rainy season | The scenario |
+|---|---|
+| `trunk`, `primary`, `secondary` and their links | the dry-season speed |
+| every other road | half the dry-season speed |
+| rivers (`waterway` = `river`, 386 ways, 2,412.9 km; ledger L45) | cannot be crossed, on foot or on a road |
+| a road crossing a river with a `bridge` tag (193 crossings) | open |
+| a road crossing a river at a `ford` or with no tag (114 crossings) | closed |
+| walking | as in the dry season |
+
+Chapter 4 warned that "no tag" does not prove there is no bridge (ledger L46). In this scenario it does: that is the
+assumption, and the rainy numbers are only as good as the bridge tags.
+
+**Slower roads.** On `roads`, a new field `wet_s` (Decimal number):
+
+```
+CASE WHEN "highway" IN ('trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link')
+     THEN 360 / "speed"
+     ELSE 360 / (0.5 * "speed")
+END
+```
+
+3,110 road pieces keep their speed and 21,303 go at half (ledger L84). Then as in section 2: **Drop field(s)** `fid`,
+**Order by expression** `"wet_s"` descending, saved as `roads_wet_sorted`; **Translate** `friction_walk` to
+`friction_wetroads.tif`; **Rasterize (overwrite with attribute)** with `roads_wet_sorted` and `wet_s`.
+
+**Rivers.** Add `waterways` from `sumba/data/sumba_osm.gpkg`. **Extract by expression** `"waterway" = 'river'`, then
+**Vector general > Reproject layer** to EPSG:9490, saved into `sumba.gpkg` as `rivers`, so that the rivers and the
+friction share one CRS.
+
+**Raster > Conversion > Rasterize (vector to raster)** makes a new raster from the rivers, on the grid of the friction:
+
+| Parameter | Value |
+|---|---|
+| Input layer | `rivers` |
+| A fixed value to burn | 1 |
+| Output raster size units | Georeferenced units |
+| Width/Horizontal resolution, Height/Vertical resolution | 100, 100 |
+| Output extent | Calculate from layer > `friction_walk` |
+| Assign a specified NoData value to output bands | 255 |
+| Pre-initialize the output image with value | 0 |
+| Output data type | Byte |
+| Additional command-line parameters (Advanced Parameters) | `-at` |
+| Rasterized | `sumba/data/barrier.tif` |
+
+![Rasterize (vector to raster) for the rivers, with its Advanced Parameters open: Byte, pre-initialized with 0, and -at. NoData 255 is further down, with the other parameters.](images/09-barrier.png){fig-alt="The Rasterize (vector to raster) dialog scrolled to its Advanced Parameters, with output data type Byte, pre-initialize 0.000000 and -at in the additional command-line parameters, and below them rivers as the input layer and a fixed value to burn of 1."}
+
+Two of these values matter more than they look:
+
+- **NoData 255.** The tool's NoData is 0 unless you change it, and 0 is the value of every cell that is not a river.
+  Left at 0, the Raster calculator below finds no cell with a value at all (ledger L84).
+- **`-at`**, all touched: write every cell the river line passes through, not only the cells whose centre is on it.
+  Section 7 shows that without it, rivers leak.
+
+`barrier.tif` has 29,444 river cells. Now open the bridges, then close the crossings that have none:
+
+1. **Raster > Conversion > Rasterize (overwrite with fixed value)**: **Input vector layer** `roads`, **Input raster
+   layer** `barrier`, **A fixed value to burn** 0. Every road now crosses its river; 27,435 river cells are left.
+2. **Extract by expression** on `river_crossings`: `"crossing" <> 'bridge'` (114 points). **Vector geometry > Buffer**,
+   **Distance** 150, saved as `closed_crossings`.
+3. **Rasterize (overwrite with fixed value)** again: `closed_crossings` into `barrier`, value 1, and `-at` in
+   **Additional command-line parameters**. The barrier now has 28,494 cells.
+
+The buffer is there because step 1 opened every river cell the road touched, often more than one around the crossing;
+a circle of 150 m closes them.
+
+![Near Lailunggi: river cells of the barrier in blue, where roads cross rivers as points, and the 150 m circles of the crossings without a bridge tag in red.](images/09-closed.png){fig-alt="A close map of grey roads and blue river lines, with river cells in light blue along the rivers; three crossing points inside red circles where a track crosses the river, and the blue cells continue through the circles."}
+
+**The rainy friction.** Raster calculator, with `friction_wetroads` and `barrier` as reference layers:
+
+```
+"friction_wetroads@1" / ("barrier@1" = 0)
+```
+
+saved as `sumba/data/friction_wet.tif`: the river cells divide by 0 and become no data, the trick of Chapter 8. Then
+**r.cost** from `puskesmas` and from `hospitals` on it, saved as `time_puskesmas_wet.tif` and `time_hospital_wet.tif`.
+
+## 6. What the rainy season does
+
+| By road and foot | Median, minutes | Over 60 minutes | Over 120 minutes |
+|---|---|---|---|
+| to the nearest puskesmas, dry | 15.5 | 41 desa, 43,013 people (5.2%) | 1 desa |
+| to the nearest puskesmas, rainy | 21.6 | 71 desa, 73,932 people (9.0%) | 9 desa |
+| to the nearest hospital, dry | 37.7 | 106 desa, 114,685 people (13.9%) | 13 desa |
+| to the nearest hospital, rainy | 48.1 | 161 desa, 190,465 people (23.1%) | 39 desa |
+
+The two parts of the scenario do different things (ledger L85). With only the slower roads, the median desa is 21.6
+minutes from a puskesmas, as with both; with only the rivers it stays at 15.5. The slower roads add a few minutes
+almost everywhere. The rivers add nothing for most desa, and a lot for a few: over 60 minutes, the slower roads alone
+give 63 desa, the rivers alone 51, both 71.
+
+To see where, Raster calculator: `("time_puskesmas_wet@1" - "time_puskesmas@1") / 60`, saved as `wet_minus_dry.tif`.
+
+![What the rainy season adds to the time to the nearest puskesmas.](images/09-wet.png){fig-alt="A map of Sumba in shades of red: much of the land 1 to 30 minutes more, and dark red patches of over 60 minutes more in the centre, the east and along the south coast, away from the puskesmas triangles."}
+
+For 114 desa the rainy season adds more than 10 minutes, for 21 more than 30, and for 5 more than an hour.
+Lailunggi is hit hardest: 125.8 minutes more to a puskesmas, and 231.9 more to a hospital, which is then 296.4
+minutes away.
+
+Five desa get no rainy-season time at all: Ana Wolu, Janggamangu, Watupuda, Waimbidi and Kadahang. Their desa point
+falls on a river cell, which the scenario closes. Their people live on one bank or the other; Chapter 10 counts people
+cell by cell, not at the desa point.
+
+## 7. Check: is a closed river closed?
+
+**A thin line leaks.** `qgis/check_ch09.py` builds a test raster of 72 seconds a cell with a line of no-data cells
+across it, starts **r.cost** on one side, and reads the time 10 cells away on the other side: 12.0 minutes straight
+across, if the line did not stop anything (ledger L86).
+
+| The line of no-data cells | Time across, minutes, 8 / 16 neighbours |
+|---|---|
+| straight, north to south | 77.0 / 75.3: round the end of the line |
+| diagonal, one cell on each row (the centre line) | 13.0 / 12.8: through it |
+| diagonal, all touched (two cells on each row) | 87.7 / 86.2: round the end |
+
+A diagonal step of **r.cost** looks only at the cell it leaves and the cell it reaches (ledger L75). A diagonal line
+drawn one cell wide has cells that touch only at their corners, and a step from one side to the other passes between
+two of them. The knight's move does not help it through a solid line: a straight or all-touched line held with 8 and
+with 16 neighbours. `rcost_by_hand.py` gives the same times as **r.cost** for every cell of all six runs.
+
+On Sumba, rasterize `rivers` once more without `-at`, as `barrier_thin.tif`, and look closely at a river that runs
+diagonally:
+
+![A diagonal river, close: dark blue the cells of the centre line only, touching at their corners; light blue the cells -at adds.](images/09-thin.png){fig-alt="A close view of a river line running diagonally across a grid of cells: a chain of dark blue cells touching only at their corners, with light blue cells filling the gaps between them on both sides."}
+
+**Every crossing on Sumba.** The check script also tests each of the 307 crossings: two points 300 m from the
+crossing, one on each bank, and the time between them in a 4 km window of `friction_wet`, against the same with the
+rivers open. 63 are left out because a point falls on water. Of the 169 bridges, 162 take within 5% of the open time.
+Of the 75 closed crossings, none does: 17 have no way across inside the window, 43 take more than twice as long, and
+15 between 1.05 and 2 times, where another way across is near (ledger L87).
+
+To try one yourself, use **Identify Features** on `time_puskesmas_wet` and `time_puskesmas` on both sides of the
+crossing in the picture of section 5.
+
+## Checkpoint
+
+You are ready for Chapter 10 when all of these are true:
+
+1. `friction_dry.tif` has the roads in it: `roads_sorted` was made with `fid` dropped, and the trunk road shows 5.14
+   seconds a cell.
+2. `time_puskesmas.tif` gives the median desa 15.5 minutes, and `time_hospital.tif` 37.7.
+3. For desa on a road cell whose puskesmas is on a road cell, the raster is within a few minutes of `pk_min`, and
+   never above it.
+4. `barrier.tif` was made with NoData 255 and `-at`, and has 28,494 cells of 1 after the roads and the closed
+   crossings.
+5. `time_puskesmas_wet.tif` gives the median desa 21.6 minutes, and Lailunggi about two hours more than in the dry
+   season.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Ordering the roads changes nothing | the `fid` field brings the old order back | **Drop field(s)** `fid` before **Order by expression** |
+| `friction_dry` looks unchanged after Rasterize | QGIS still shows the copy it read before | remove the layer and add it again |
+| `friction_wet` is no data everywhere | `barrier` has NoData 0 | rasterize the rivers again with NoData 255 |
+| Walkers still cross some rivers | rasterized without `-at` | rasterize `rivers` again with `-at` |
+| A closed crossing is still open | the road opened river cells outside one cell | buffer the crossings before writing them |
+| The GRASS log shows `ERROR 6: ... SetColorTable() only supported for Byte or UInt16 bands` | as in Chapter 8 | ignore it: the raster is written |
+
+## What comes next
+
+Four rasters now say how far every cell of Sumba is from care, by road and foot, in two seasons. Part III asks who
+lives in those cells. Chapter 10 lays the population grid of Chapter 4 over these times and counts the people beyond
+60 and 120 minutes of a puskesmas and 2 hours of a hospital, by desa and kecamatan.

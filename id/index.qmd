@@ -1,26 +1,142 @@
 ---
-title: "Templat tutorial"
-description: "Titik awal untuk tutorial OSGeo Indonesia: situs web dwibahasa berisi notebook yang sudah dieksekusi."
+title: "QGIS Menengah: Aksesibilitas Kesehatan"
+description: "Waktu tempuh ke puskesmas atau rumah sakit dari setiap desa di Sumba, pada musim kemarau dan musim hujan, di mana satu puskesmas tambahan paling membantu, dan kehilangan mana yang paling merugikan: kursus QGIS tingkat menengah tentang satu pertanyaan nyata."
 toc: false
 ---
 
-# Templat tutorial
+# QGIS Menengah: Aksesibilitas Kesehatan
 
-Ini adalah titik awal untuk tutorial dari OSGeo Indonesia. Bentuknya situs web berisi bab-bab; setiap bab
-berupa notebook Jupyter yang ditampilkan bersama keluarannya atau halaman biasa, dalam bahasa Inggris, dalam
-Bahasa Indonesia, atau keduanya. Ganti halaman ini dengan pengantar tutorial Anda sendiri: apa yang diajarkan,
-untuk siapa, dan apa yang perlu disiapkan pembaca sebelum mulai.
+::: {.lead}
+Akses Layanan Kesehatan di Sumba: waktu tempuh ke layanan kesehatan dari setiap desa di satu pulau, dijawab dari awal sampai akhir di QGIS
+:::
+
+![Sumba saat tutorial dimulai: 825.476 penduduk pada grid WorldPop 2025 dengan sel 100 m, dari oranye untuk sel berpenduduk sedikit sampai merah tua untuk sel terpadat; jalan OpenStreetMap, gelap untuk trunk sampai tertiary dan abu-abu untuk jalan yang lebih kecil; sungai berwarna biru; dan 11 rumah sakit SIRS sebagai tanda silang merah, ditempatkan seperti di Bab 2 (ledger L128).](../assets/hero/hero.webp){.hero fig-alt="Pulau Sumba, utara di atas, di atas laut abu-abu pucat, sisi panjangnya membentang dari barat laut ke tenggara. Bagian baratnya dipenuhi bintik oranye dan merah penduduk di sepanjang jaringan jalan yang rapat; bagian timurnya sebagian besar pucat, dilintasi jalan gelap yang lebih sedikit dan lebih panjang serta banyak sungai biru yang tipis. Tanda silang merah kecil menandai rumah sakit: sekelompok di Waingapu di pantai utara, beberapa di barat, dan satu di dekat pantai selatan di timur."}
+
+Setiap bab menjawab sebagian dari satu pertanyaan: **siapa di Sumba yang tinggal terlalu jauh dari puskesmas atau
+rumah sakit, pada musim kemarau dan musim hujan, dan di mana satu puskesmas tambahan paling membantu?** Pertanyaan ini
+tentang cakupan: berapa lama perjalanan ke layanan kesehatan dari setiap tempat penduduk tinggal, dan berapa banyak
+penduduk yang berada di luar batas waktu yang ditetapkan Kementerian Kesehatan, 60 menit ke puskesmas, 120 menit di
+daerah terpencil.
+
+Jawabannya disusun dari data terbuka: puskesmas dari daftar Kementerian Kesehatan, rumah sakit dari SIRS, jalan dan
+sungai dari OpenStreetMap, penduduk dari WorldPop, medan dari Copernicus DEM, dan tutupan lahan dari ESA WorldCover.
+Waktu tempuh diukur lewat jalan, dengan berjalan kaki melintasi lahan, dan gabungan keduanya; lalu pada musim hujan,
+ketika sungai tanpa jembatan tidak bisa diseberangi. Pada musim hujan, 15.376 penduduk pulau ini tinggal lebih dari
+2 jam dari rumah sakit; di satu kecamatan, Pinu Pahar, itu berarti dua dari tiga penduduknya (ledger L92, L93).
+
+Di akhir, Anda punya **sebuah paket untuk pengambil keputusan**: peta pulau yang menunjukkan di mana puskesmas dan
+rumah sakit sama-sama tidak terjangkau, atlas dengan satu halaman dan satu grafik untuk setiap kecamatan dari 45
+kecamatan, dan satu folder berisi data, model, dan proyek, yang bisa dibuka dan dijalankan ulang oleh siapa saja.
+
+**Untuk siapa.** Siapa saja yang sudah mengenal dasar-dasar QGIS dan ingin menjawab pertanyaan nyata dengannya:
+staf Dinas Kesehatan dan Bappeda kabupaten, mahasiswa geografi, kesehatan masyarakat, dan perencanaan wilayah, serta
+analis. Baru mengenal QGIS? Mulailah dengan [Dasar QGIS: Memetakan Kabupaten](https://osgeo.id/basic-atlas/id/).
+
+## Apa bedanya
+
+- **Satu pertanyaan, satu produk.** Tidak ada latihan contoh yang terpisah: jaringan jalan dari Bab 3 adalah jalan
+  yang dilalui penduduk di Bab 10, dan model dari Bab 13 dijalankan ulang dari paket Bab 16.
+- **Kendaraan dan jalan kaki sekaligus.** Waktu tempuh adalah permukaan biaya: dengan kendaraan di tempat yang ada
+  jalannya, berjalan kaki di tempat yang tidak ada jalannya, diperlambat oleh lereng dan tutupan lahan, dan terhenti
+  oleh sungai pada musim hujan.
+- **Penduduk, bukan titik.** Yang dihitung adalah penduduk pada grid 100 m, bukan seluruh desa pada satu titiknya:
+  jika dihitung pada 470 titik desa, penduduk yang lebih dari 2 jam dari rumah sakit pada musim hujan menjadi 38.703,
+  bukan 15.376 (ledger L95).
+- **Setiap bab diakhiri pemeriksaan.** Sebuah angka yang seharusnya Anda dapat, dan artinya jika tidak. Bab 12
+  memeriksa seluruh metode dengan peta waktu tempuh ke layanan kesehatan yang sudah diterbitkan secara independen.
+- **Setiap angka ada sumbernya.** Setiap angka dalam teks diukur dengan skrip yang berjalan di QGIS 4.4.0 atau
+  dikutip dari sumber primer, di [halaman sumber](sources.qmd); setiap gambar diambil oleh skrip di profil QGIS yang
+  baru.
+- **Tanpa plugin.** Hanya yang dipasang oleh QGIS, termasuk tool GRASS-nya.
+
+## Cakupan dan batasan tutorial ini
+
+- **Kursus, bukan rencana layanan kesehatan.** Peta-petanya dibuat dari data terbuka untuk mengajarkan sebuah metode.
+  Peta itu bukan kajian resmi layanan kesehatan di Sumba: OpenStreetMap melewatkan sebagian jalan dan memuat beberapa
+  yang tidak ada, dan musim hujan serta kehilangan fasilitas di Bagian V adalah skenario.
+- **Satu versi QGIS.** Langkah dan gambar dibuat dengan QGIS 4.4.0 di Windows 11. Menu di versi lain bisa berbeda.
+
+## Perangkat lunak
+
+| Perangkat lunak | Kegunaannya di sini |
+|---|---|
+| QGIS 4.4 | semua yang Anda lihat dan klik: layer, field calculator, Processing, Model Designer, layout cetak, dan atlas |
+| GRASS | ikut terpasang bersama QGIS sebagai penyedia Processing: jaringan jalan (`v.net`) dan permukaan biaya (`r.cost`, `r.grow`) |
+| GDAL | membaca dan menulis file GeoPackage dan GeoTIFF, dan memproyeksikan ulang raster; dipasang oleh QGIS |
+| Python | ikut terpasang bersama QGIS; Bab 8 menjalankan satu skrip pendek, dengan seluruh kodenya diberikan, untuk memeriksa `r.cost` secara manual |
+
+## Alur kerja
+
+Setiap kotak adalah sebuah hasil. Setiap panah memuat bab-bab yang mengerjakan langkah itu.
+
+```{mermaid}
+%%{init: {"theme": "neutral"}}%%
+flowchart TB
+  A["Data<br/>puskesmas, rumah sakit, jalan, penduduk, medan, sungai"] -->|Bab 1 sampai 4| B["Satu proyek, satu CRS<br/>diperiksa dengan BPS dan daftar Kemenkes"]
+  B -->|Bab 5 sampai 9| C["Waktu tempuh<br/>lewat jalan, jalan kaki, gabungan, kemarau dan hujan"]
+  C -->|Bab 10 sampai 12| D["Siapa yang tidak terjangkau<br/>penduduk di luar batas, seberapa yakin, diperiksa independen"]
+  D -->|Bab 13 dan 14| E["Di mana menambah satu<br/>sebuah model untuk setiap pustu"]
+  D -->|Bab 15| F["Ketika satu hilang<br/>puskesmas atau jembatan yang hilang"]
+  E -->|Bab 16| G["Peta dan laporan<br/>peta bivariat, atlas, paket"]
+  F -->|Bab 16| G
+```
 
 ## Bab
 
 {{< include _chapters.md >}}
 
-Bab yang baru ditulis dalam satu bahasa tetap muncul di daftar bahasa lainnya, berupa halaman singkat yang
-menautkan ke versi yang sudah ada.
+Keenam belas bab tersedia dalam bahasa Indonesia, diterjemahkan dari edisi bahasa Inggris dan sedang ditinjau. Setiap
+bab memakan waktu 45 menit sampai 2,5 jam,
+sekitar 21 jam seluruhnya.
 
 ## Sebelum mulai
 
-- **Perangkat lunak:** environment dalam [`environment.yml`](https://github.com/osgeoid/tutorial-template/blob/main/environment.yml).
-- **Data:** bab pertama memakai sebuah file kecil di `sample-data/` yang sudah disertakan dalam repositori.
-- **Notebook:** setiap bab ditampilkan bersama keluaran dari eksekusi penulis. Tautan "Lihat sumber" di bagian
-  bawah setiap halaman membukanya di GitHub, tempat Anda dapat mengunduh dan menjalankannya sendiri.
+- **Perangkat lunak:** [QGIS](https://qgis.org/) 4.4, gratis dan open source; tool GRASS ikut terpasang bersamanya.
+  Jika Anda baru mengenal QGIS, Bab 1 dan 2 dari [Dasar QGIS: Memetakan Kabupaten](https://osgeo.id/basic-atlas/id/)
+  menunjukkan cara memasangnya dan mengenali jendelanya.
+- **Diuji pada:** Windows 11 dengan QGIS 4.4.0. Bab-bab ini belum dijalankan di macOS atau Linux.
+- **Data:** semuanya ada di `sample-data/` dalam repositori, sehingga Anda bisa mengikuti tanpa akun atau unduhan
+  besar.
+- **Urutan:** ikuti bab secara berurutan. Setiap bab dimulai dari proyek `sumba.qgz` yang disimpan bab sebelumnya,
+  dan bab-bab berikutnya memakai layer dan raster yang dibuat sebelumnya.
+- **Waktu:** beberapa langkah membuat QGIS sibuk cukup lama: Bab 13 sampai 15 menjalankan sebuah model puluhan kali.
+
+## Asal angka
+
+Setiap angka dan fakta dalam bab berasal dari satu baris di [halaman sumber](sources.qmd), yang menjelaskan cara
+mengukurnya dan skrip yang dipakai, atau di mana dan kapan sumbernya dibaca.
+
+## Kredit data
+
+- **Batas wilayah:** Badan Informasi Geospasial (BIG), batas wilayah administrasi, rilis 2026-06-01, disederhanakan.
+  Hanya untuk penggunaan nonkomersial; bukan acuan hukum.
+- **Jalan, sungai, dan nama tempat:** © kontributor OpenStreetMap, per 16 Desember 2026; Open Database License 1.0.
+- **Puskesmas:** Kementerian Kesehatan, Keputusan Menteri Kesehatan HK.01.07/MENKES/1690/2024. **Rumah sakit:**
+  SIRS, Kementerian Kesehatan. **Statistik:** BPS Provinsi Nusa Tenggara Timur.
+- **Penduduk:** WorldPop, Indonesia 2025, R2025A, CC BY 4.0; dan GHS-POP R2023A, © European Union, 2023.
+- **Medan:** Copernicus DEM GLO-30, © DLR e.V. 2010-2014 dan © Airbus Defence and Space GmbH 2014-2018, disediakan
+  melalui COPERNICUS oleh Uni Eropa dan ESA.
+- **Tutupan lahan:** ESA WorldCover 2021 v200, CC BY 4.0.
+- **Waktu tempuh untuk pemeriksaan Bab 12:** Weiss dkk. (2020), Malaria Atlas Project, CC BY 4.0.
+
+Sumber, tanggal, dan ketentuan setiap file ada di [halaman sumber](sources.qmd) dan di
+[LICENSE-CONTENT.md](https://github.com/osgeoid/health-accessibility/blob/main/LICENSE-CONTENT.md).
+
+## English
+
+Tutorial ini ditulis dalam bahasa Inggris lebih dahulu; [edisi bahasa Inggris](../en/index.qmd) adalah sumbernya.
+Jika suatu bab diperbarui di sana, terjemahannya di sini menyusul.
+
+## Repositori
+
+Sumber, isu, dan riwayat: [github.com/osgeoid/health-accessibility](https://github.com/osgeoid/health-accessibility).
+Koreksi dan terjemahan sangat diterima: lihat
+[cara berkontribusi](https://github.com/osgeoid/health-accessibility/blob/main/CONTRIBUTING.id.md).
+Pengelola: Benny Istanto. Bagian dari tutorial [OSGeo Indonesia](https://osgeo.id/).
+
+## Lisensi dan sitasi
+
+Kode berlisensi [Mozilla Public License 2.0](https://github.com/osgeoid/health-accessibility/blob/main/LICENSE),
+teks dan gambar berlisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Data mengikuti ketentuannya
+masing-masing, yang tercantum di atas dan di [halaman sumber](sources.qmd). Untuk mengutip tutorial ini, gunakan
+[file sitasi](https://github.com/osgeoid/health-accessibility/blob/main/CITATION.cff) di repositori.

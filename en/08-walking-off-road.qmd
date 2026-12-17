@@ -1,0 +1,262 @@
+---
+title: "Chapter 8: Walking off the road"
+glance:
+  build: "`slope.tif`, `walk_speed.tif`, `friction_walk.tif` and `walk_puskesmas.tif` in `sumba/data`: the time to walk from every cell of the island to its nearest puskesmas"
+  needs: "the project `sumba.qgz` of Chapter 7, with `dem_9490.tif` and `landcover_9490.tif` of Chapter 4"
+  time: "about 60 minutes"
+  level: "intermediate; Chapters 1 to 7 done"
+---
+
+# Chapter 8: Walking off the road
+
+Chapters 6 and 7 timed the trip from where a desa meets the road. The walk to the road was free, and the median desa
+point is 192 m from a road, 47 of them more than 1 km (ledger L59). This chapter prices walking on its own: a time to
+cross each 100 m cell of the island, from its slope and its land cover, and from those the time to walk from every
+cell to the nearest puskesmas. Chapter 9 puts the roads back in.
+
+Two GRASS tools add up time over a raster. **r.cost** takes a cost for each cell and treats every direction alike.
+**r.walk** knows that going up a slope is slower than coming down. They also want their cost in different units, and
+mixing them up is the most common mistake with these tools: section 4 shows what it does.
+
+**Learning objectives.** By the end of this chapter you will be able to:
+
+- turn slope into walking speed with Tobler's hiking function in the **Raster calculator**, and keep walkers out of
+  water;
+- write friction in the unit **r.cost** wants, seconds per cell, and say what happens with seconds per metre;
+- find the walking time from every cell to the nearest puskesmas with **r.cost**, and read it at each desa;
+- say what the knight's move does, and measure it on a flat raster;
+- walk up and down hill with **r.walk**, and turn its direction round;
+- check **r.cost** with a short Python script that adds up the same steps.
+
+**Before running** this chapter, finish Chapter 7 and open `sumba/sumba.qgz`. You need `dem_9490.tif` and
+`landcover_9490.tif` in `sumba/data` from Chapter 4, and `puskesmas` and `desa_points`.
+
+## 1. How fast people walk on a slope
+
+Tobler (1993) gave a "hiking function" for walking on footpaths in hilly terrain, estimated from data in Imhof (1950)
+(ledger L73):
+
+```
+W = 6 exp(-3.5 * abs(S + 0.05))
+```
+
+`W` is the speed in km/h and `S` the slope as rise over run, the tangent of the slope angle. On flat ground it gives
+5.04 km/h; it is fastest, 6 km/h, going slightly downhill (`S` = -0.05, 2.9 degrees). For walking off paths, Tobler
+multiplies the speed by 0.6. Off paths, on flat ground, that is 3.02 km/h.
+
+| Slope | Uphill, km/h | Downhill, km/h | Uphill off paths, km/h |
+|---|---|---|---|
+| 0 degrees | 5.04 | 5.04 | 3.02 |
+| 5 degrees | 3.71 | 5.26 | 2.22 |
+| 10 degrees | 2.72 | 3.86 | 1.63 |
+| 20 degrees | 1.41 | 2.00 | 0.85 |
+| 30 degrees | 0.67 | 0.95 | 0.40 |
+
+The table comes from the formula (ledger L74). Going up is slower than coming down at every slope. **r.cost** gives a
+cell one cost whichever way it is crossed, so this chapter uses the uphill speed, the slower one. Section 6 measures
+what that choice costs.
+
+**Processing Toolbox > Raster terrain analysis > Slope**: **Elevation layer** `dem_9490`, **Z factor** 1, saved as
+`sumba/data/slope.tif`. The slope is in degrees. On land its median is 5.8 degrees, nine cells in ten are under 16
+degrees, and the steepest is 47.4 degrees (ledger L74). The cells along the edge of the raster have no slope: Slope
+needs a neighbour on every side. They are sea.
+
+## 2. A speed and a friction for each cell
+
+**Processing Toolbox > Raster analysis > Raster calculator**, with `slope` and `landcover_9490` as the reference
+layers, and this expression:
+
+```
+0.6 * 6 * 2.718281828459045 ^ (-3.5 * abs(tan("slope@1" * 3.141592653589793 / 180) + 0.05))
+  / ("landcover_9490@1" != 80)
+```
+
+Save it as `sumba/data/walk_speed.tif`. Three things in it are there because of the Raster calculator:
+
+- It has no `exp()`, so e to the power x is written `2.718281828459045 ^ x`.
+- Its `tan()` takes radians, so the slope in degrees is multiplied by pi / 180.
+- `("landcover_9490@1" != 80)` is 1 on land and 0 on water, class 80 of WorldCover (Chapter 4). Dividing by 0 gives
+  no data, and **r.cost** does not cross cells with no data. So people do not walk across the sea, or across lakes.
+
+![The Raster calculator with Tobler's function, off paths, and water as no data.](images/08-calc.png){fig-alt="The Raster calculator dialog with the expression of Tobler's function multiplied by 0.6 and divided by landcover_9490 not equal to 80, and slope and landcover_9490 as the reference layers."}
+
+![Walking speed off paths, from 3.02 km/h on flat ground (light) to under 1 km/h on the steepest slopes (dark).](images/08-speed.png){fig-alt="A map of Sumba coloured by walking speed: light on the flat coastal plains and the plateau, dark red along the steep valleys and escarpments, and nothing on the sea."}
+
+The speed runs from 0.07 to 3.02 km/h, median 2.12 (ledger L74). Land cover does nothing more here than keep people
+out of water: tree cover and grassland, 98% of the island (ledger L44), are walked at the same speed. Chapter 11 tries
+other choices.
+
+**r.cost** does not want a speed. It wants a friction: the cost of crossing one cell. A cell is 100 m, and at `v` km/h
+crossing it takes 100 / (v / 3.6) = 360 / v seconds. Raster calculator again, with `walk_speed` as the reference layer:
+
+```
+360 / "walk_speed@1"
+```
+
+Save it as `sumba/data/friction_walk.tif`: from 119 seconds a cell on flat ground to 5,352 on the steepest, median
+170 (ledger L77).
+
+## 3. The time to the nearest puskesmas on foot
+
+**Processing Toolbox > GRASS > Raster (r.\*) > r.cost**:
+
+| Parameter | Value |
+|---|---|
+| Unit cost layer | `friction_walk` |
+| Start points | `puskesmas` |
+| Use the 'Knight's move'; slower, but more accurate | ticked |
+| Keep null values in output raster layer | ticked |
+| Cumulative cost | `sumba/data/walk_puskesmas.tif` |
+
+![The r.cost dialog, with friction_walk as the cost layer, puskesmas as the start points, and the knight's move ticked.](images/08-rcost.png){fig-alt="The r.cost dialog with friction_walk as the unit cost layer, the knight's move and keep null values ticked, and puskesmas as the start points."}
+
+Run it. Each cell of `walk_puskesmas` holds the lowest total cost from any puskesmas: seconds, because the friction is
+seconds per cell. **r.cost** builds it a step at a time (ledger L75). A step to the cell beside it costs the mean of the
+two cells; a step to a diagonal cell, the mean times the square root of 2; a knight's move, two cells along and one
+across, the mean of the four cells it touches times the square root of 5. The step is counted in cells, not metres.
+That is why the friction must be per cell.
+
+![The time to walk to the nearest puskesmas (triangles), off paths.](images/08-walk.png){fig-alt="A map of Sumba coloured by walking time: pale rings of under 30 minutes around each red triangle, then wider bands of 30 to 60 and 60 to 120 minutes, and dark blue, over 4 hours, in the large spaces between puskesmas in the east and centre."}
+
+To read the time at each desa, **Processing Toolbox > Raster analysis > Sample raster values**: **Input layer**
+`desa_points`, **Raster layer** `walk_puskesmas`. The new field holds seconds; divide by 60 in the Field Calculator.
+
+| Walking to the nearest puskesmas, off paths | Desa | People |
+|---|---|---|
+| over 60 minutes | 365 | 586,776 (71.1%) |
+| over 120 minutes | 223 | 333,855 (40.5%) |
+| over 240 minutes | 58 | 63,697 (7.7%) |
+
+The median desa is 114.6 minutes away on foot, and Konda Maloba 489.5 minutes, more than 8 hours (ledger L77).
+Praisalura has no time: its point is on a small island off the coast (Chapter 5), and the sea around it has no data.
+Every puskesmas point lies on a cell with a friction, so every one starts.
+
+These are times for walking every metre of the way, off paths, with no road. No one on Sumba walks 8 hours to a
+puskesmas past a road. The numbers say how far apart the puskesmas are on foot; Chapter 9 adds the roads.
+
+## 4. Seconds per metre or per cell
+
+What if the friction is the time to cross one metre, 3.6 / v? Make it with the Raster calculator,
+`3.6 / "walk_speed@1"`, and run **r.cost** on it. Every time comes out exactly 100 times too small: the median desa
+is 1.1 minutes from a puskesmas, and none is more than 5 minutes away (ledger L78). Nothing warns you. The tool
+counts steps in cells, and a cell is 100 m.
+
+The rule: **r.cost** wants the cost per cell, and the cell size is part of the friction. **r.walk** (section 6) wants
+extra seconds per metre, and counts the step in metres itself. Before running either, say the friction's unit aloud.
+
+## 5. Eight or sixteen neighbours
+
+Without the knight's move, **r.cost** moves only to the eight cells around: along a row, a column or a diagonal. A
+trip in any other direction zigzags, and is too long. With the knight's move it can also jump two cells along and
+one across, 16 directions in all. Run **r.cost** on `friction_walk` again without the knight's move: the median desa
+is 2.5 minutes further from its puskesmas, and Konda Maloba 14.5 minutes further (ledger L78). Section 7 measures the
+error itself, on flat ground.
+
+## 6. Uphill is not downhill: r.walk
+
+**r.walk** works on the elevation itself. The time for each step is (ledger L76):
+
+```
+T = a * dS + b * dH_uphill + c * dH_moderate_downhill + d * dH_steep_downhill
+```
+
+`dS` is the step in metres and `dH` the change in height. The defaults, from Langmuir (1984) as the manual gives them,
+are a = 0.72 seconds a metre (5 km/h on flat ground), b = 6.0 seconds for each metre climbed, c = 1.9998 seconds saved
+for each metre down a moderate slope, and d = -1.9998, a cost for each metre down a slope steeper than 12 degrees.
+Its friction is something else again: extra seconds per metre, 0 or more, added to that time.
+
+To compare it with **r.cost**, both need the same walker. **r.walk**'s defaults are for walking on paths, so give
+**r.cost** Tobler without the 0.6:
+
+1. Raster calculator: `360 / (6 * 2.718281828459045 ^ (-3.5 * abs(tan("slope@1" * 3.141592653589793 / 180) + 0.05))) / ("landcover_9490@1" != 80)`,
+   saved as `friction_path.tif`; then **r.cost** on it as in section 3.
+2. Raster calculator: `0 / ("landcover_9490@1" != 80)`, saved as `friction_zero.tif`: no extra time on land, no data on
+   water.
+3. **GRASS > Raster (r.\*) > r.walk.points**: **Name of input elevation raster map** `dem_9490`, **Name of input
+   raster map containing friction costs** `friction_zero`, **Start points** `puskesmas`; in **Advanced Parameters**,
+   tick the knight's move.
+
+There is a catch in the direction. **r.walk** adds up time going out from the start points (ledger L76): here, walking
+from the puskesmas to each cell. A desa above its puskesmas walks down to it, but **r.walk** times the climb. To time
+the trip to the puskesmas, turn the land upside down: Raster calculator `-1 * "dem_9490@1"`, saved as
+`dem_negative.tif`, and run **r.walk.points** on it. Every climb becomes a descent and every descent a climb, so each
+step costs what it costs in the other direction. On a test slope of 10%, a cell 1 km uphill of the start takes 1,320
+seconds from the start and 520 seconds to it, exactly as the formula says (ledger L79).
+
+| Walking on paths, to the nearest puskesmas | Median, minutes | Desa over 60 minutes | Desa over 120 minutes |
+|---|---|---|---|
+| **r.cost**, Tobler uphill | 68.7 | 257 | 89 |
+| **r.walk**, from the puskesmas | 59.4 | 232 | 56 |
+| **r.walk**, to the puskesmas | 57.3 | 218 | 58 |
+
+**r.walk** to the puskesmas is 7.7 minutes shorter than **r.cost** for the median desa: Tobler's uphill speed on
+every slope is the slow choice of section 1 (ledger L79). The direction matters most for single desa: to the
+puskesmas rather than from it, Praing Kareha is 76 minutes nearer and Ngadu Bolu 49 minutes further. For 184 desa the
+two directions differ by more than 10 minutes.
+
+So why not use **r.walk** for everything? Its friction can only add time. A road where a truck goes 40 km/h is faster
+than walking, and **r.walk** cannot make a cell faster than its walking time. Chapter 9 puts the roads into an
+**r.cost** friction, in seconds per cell, and keeps the walking of this chapter for the cells between them.
+
+## 7. Check: flat ground, and r.cost by hand
+
+**On flat ground, time is distance / speed.** **Processing Toolbox > Raster creation > Create constant raster layer**:
+**Desired extent** that of `dem_9490`, **Target CRS** EPSG:9490, **Pixel size** 100, **Constant value** 72. 72
+seconds a cell is 5 km/h. Run **r.cost** on it with **Coordinates of starting point(s)** `868484.35,8887750.75`
+(Puskesmas Kananggar), once without and once with the knight's move. With the **Identify Features** tool, read the
+two outputs at the points below, each 10 km or so from the start:
+
+| Point (EPSG:9490) | Direction | True time, minutes | 8 neighbours | 16 neighbours |
+|---|---|---|---|---|
+| 878484, 8887751 | east, 10 km | 120.00 | 120.00 | 120.00 |
+| 878484, 8897751 | north-east | 169.71 | 169.71 | 169.71 |
+| 878484, 8892751 | two across, one up | 134.16 | 144.85 | 134.16 |
+| 878484, 8891851 | 100 across, 41 up | 129.69 | 140.38 | 131.61 |
+
+Along a row, a column or a diagonal, **r.cost** is exact. Between them it is too long: across every cell 2 to 30 km
+from the start, by up to 8.24% with 8 neighbours and up to 2.75% with 16 (ledger L80).
+
+![r.cost on a flat raster from Kananggar, 8 neighbours: the 30-minute rings are octagons.](images/08-flat8.png){fig-alt="Grey and white rings of 30 minutes each around a point, shaped as octagons with straight sides."}
+
+![The same with the knight's move, 16 neighbours: the rings are close to circles.](images/08-flat16.png){fig-alt="Grey and white rings of 30 minutes each around a point, shaped as sixteen-sided figures close to circles."}
+
+**r.cost by hand.** `qgis/rcost_by_hand.py` in the repository adds up the same steps as **r.cost**, with numpy and scipy,
+which come with QGIS. To run it:
+
+1. **Raster > Extraction > Clip raster by extent**: `friction_walk`, the extent `853484.35,883484.35,8872750.75,8902750.75`
+   (30 km around Kananggar), saved as `friction_clip.tif`.
+2. **r.cost** on `friction_clip` from the coordinates of Kananggar, with the knight's move, saved as `walk_clip.tif`.
+3. **Plugins > Python Console**, **Show Editor**, open `rcost_by_hand.py`, set `FRICTION` and `RCOST` at the bottom
+   to the full paths of the two files, and click **Run Script**.
+
+It prints the cells it compared, the largest difference between its time and **r.cost**'s, and the largest time. For
+all 90,597 cells of the clip the difference is 0.0000 seconds (ledger L80). The script is about 40 lines: read it to
+see every step of section 3 in code.
+
+## Checkpoint
+
+You are ready for Chapter 9 when all of these are true:
+
+1. `sumba/data` holds `slope.tif`, `walk_speed.tif` (0.07 to 3.02 km/h) and `friction_walk.tif` (119 to 5,352 seconds
+   a cell), with no data on water.
+2. `walk_puskesmas.tif` gives the median desa 114.6 minutes on foot, and Praisalura no data.
+3. You can say why a friction of 3.6 / v makes every time 100 times too small.
+4. On the flat raster, your 8-neighbour time two across and one up is 144.85 minutes, and 134.16 with the knight's move.
+5. `rcost_by_hand.py` and **r.cost** agree on the clip.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The Raster calculator says "Error parsing formula" | `exp()` or `pi()`, which it does not have | write `2.718281828459045 ^` and `3.141592653589793` |
+| The speed is near 6 everywhere, or odd on steep slopes | `tan()` was given degrees | multiply the slope by 3.141592653589793 / 180 |
+| Every walking time is a minute or two | the friction is seconds per metre | use seconds per cell: `360 / "walk_speed@1"` |
+| The walk crosses the sea | water was not made no data | divide by `("landcover_9490@1" != 80)` |
+| The GRASS log says `ERROR 6: ... SetColorTable() only supported for Byte or UInt16 bands` | GRASS tries to write a colour table into a decimal GeoTIFF | ignore it: the raster is written |
+| Times differ from the tables here by a little | a different extent or cell size | use the 100 m grid of Chapter 4 for every raster |
+
+## What comes next
+
+Walking alone, most of Sumba is more than an hour from a puskesmas. Chapter 9 puts the roads into the friction, so
+that a cell on a road is crossed at the road's speed, and times the whole island again, for the dry season and for a
+rainy one.

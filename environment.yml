@@ -1,15 +1,13 @@
-# Environment for running the chapters. Create it with:  conda env create -f environment.yml
-# (or mamba / micromamba). Add the packages your own chapters need, and record the versions you tested.
-# The example chapter was run on Windows 11 with Python 3.14, pandas 3.1.1 and matplotlib 3.11.2.
-name: tutorial
+# Python for the helper scripts of this repository. The chapters themselves need only QGIS.
+# Create it with:  conda env create -f environment.yml   (or mamba / micromamba)
+# The scripts were run on Windows 11 with Python 3.12.10, Pillow 12.1.0 and pyyaml 6.0.3.
+name: health-accessibility
 channels:
   - conda-forge
 dependencies:
   - python>=3.11
-  - pandas
-  - matplotlib
-  - pyyaml
-  - jupyterlab
-  - ipykernel
-  - nbformat
-  - nbclient
+  - pyyaml        # tools/: building the website
+  - pillow        # figures/annotate.py: numbers on the screenshots
+  - geopandas     # sample-data/: cutting and measuring the data (with pyogrio, shapely, pyproj)
+  - rasterio      # figures/hero.py: reading the population grid
+  - matplotlib    # figures/hero.py: drawing the hero image
